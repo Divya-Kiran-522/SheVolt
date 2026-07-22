@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "frontend",
+    "name": "HerRide",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,7 +10,14 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.womenbiketaxi.glf78n"
+      "config": {
+        "googleMapsApiKey": "AIzaSyDK9VX-WRN-pbaFloPm3gk-mwjKGJP9Th0"
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take a selfie to verify your identity",
+        "NSLocationWhenInUseUsageDescription": "Show your live location on the map for booking rides",
+        "NSPhotoLibraryUsageDescription": "Upload documents for rider verification"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +25,12 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.womenbiketaxi.glf78n"
+      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyDK9VX-WRN-pbaFloPm3gk-mwjKGJP9Th0"
+        }
+      }
     },
     "web": {
       "bundler": "metro",
@@ -34,6 +46,13 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Take a selfie to verify your identity",
+          "recordAudioAndroid": false
         }
       ]
     ],

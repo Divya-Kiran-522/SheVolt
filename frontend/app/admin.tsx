@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, RefreshControl, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors, spacing, radius } from '@/src/theme';
-
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { api, getAdminToken, setAdminToken } from '@/src/api/client';
+import { showToast } from '@/src/components/Toast';
 
 type Tab = 'overview' | 'users' | 'rides' | 'sos';
 
@@ -17,27 +17,49 @@ export default function Admin() {
   const [sos, setSos] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [userFilter, setUserFilter] = useState<'all' | 'customer' | 'rider'>('all');
+  const [ready, setReady] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    (async () => {
+      const t = await getAdminToken();
+      if (!t) { router.replace('/admin-login'); return; }
+      setReady(true);
+    })();
+  }, []);
 
   const load = async () => {
     try {
       const [s, u, r, so] = await Promise.all([
-        fetch(`${BASE}/api/admin/stats`).then(r => r.json()),
-        fetch(`${BASE}/api/admin/users${userFilter !== 'all' ? `?role=${userFilter}` : ''}`).then(r => r.json()),
-        fetch(`${BASE}/api/admin/rides`).then(r => r.json()),
-        fetch(`${BASE}/api/admin/sos`).then(r => r.json()),
+        api('/admin/stats', { admin: true }),
+        api(`/admin/users${userFilter !== 'all' ? `?role=${userFilter}` : ''}`, { admin: true }),
+        api('/admin/rides', { admin: true }),
+        api('/admin/sos', { admin: true }),
       ]);
       setStats(s); setUsers(u); setRides(r); setSos(so);
-    } catch {}
+    } catch (e: any) {
+      if (/401|403|Invalid admin token|Admin only/i.test(e.message || '')) {
+        await setAdminToken(null);
+        router.replace('/admin-login');
+      } else {
+        showToast(e.message || 'Failed to load', 'error');
+      }
+    }
   };
-  useEffect(() => { load(); }, [userFilter]);
+  useEffect(() => { if (ready) load(); }, [userFilter, ready]);
+
+  const logout = async () => { await setAdminToken(null); router.replace('/admin-login'); };
+
+  if (!ready) {
+    return <View style={[styles.container, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} testID="admin-back"><Ionicons name="chevron-back" size={26} color={colors.onSurface} /></Pressable>
         <Text style={styles.title}>Admin Dashboard</Text>
-        <View style={{ width: 26 }} />
+        <Pressable onPress={logout} testID="admin-logout"><Ionicons name="log-out-outline" size={22} color={colors.error} /></Pressable>
       </View>
       <View style={styles.tabs} testID="admin-tabs">
         {(['overview', 'users', 'rides', 'sos'] as Tab[]).map(t => (

@@ -13,9 +13,12 @@ from datetime import datetime, timezone, timedelta
 import jwt
 import math
 import random
+import bcrypt
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+
+from services import otp_service, face_verify
 
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
@@ -24,7 +27,9 @@ db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ.get('JWT_SECRET', 'herride-dev-secret-change-in-prod')
 JWT_ALG = 'HS256'
 JWT_EXPIRE_DAYS = 30
-MOCK_OTP = "123456"
+
+ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', 'admin@herride.app').lower()
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'HerRide@2026!')
 
 app = FastAPI(title="HerRide API")
 api_router = APIRouter(prefix="/api")
@@ -130,18 +135,24 @@ class SosReq(BaseModel):
 # ================= Auth =================
 @api_router.post("/auth/send-otp")
 async def send_otp(req: SendOtpReq):
-    # Mocked: always accept, "send" 123456
+    try:
+        result = otp_service.send_otp(req.phone)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
     await db.otp_log.insert_one({
         "id": str(uuid.uuid4()),
         "phone": req.phone,
-        "otp": MOCK_OTP,
+        "mode": result.get("mode"),
         "created_at": iso(now_utc()),
     })
-    return {"success": True, "message": "OTP sent (dev mode)", "dev_otp": MOCK_OTP}
+    resp = {"success": True, "message": "OTP sent", "mode": result["mode"]}
+    if result["mode"] == "mock":
+        resp["dev_otp"] = result["dev_otp"]
+    return resp
 
 @api_router.post("/auth/verify-otp")
 async def verify_otp(req: VerifyOtpReq):
-    if req.otp != MOCK_OTP:
+    if not otp_service.verify_otp(req.phone, req.otp):
         raise HTTPException(status_code=400, detail="Invalid OTP")
     user = await db.users.find_one({"phone": req.phone}, {"_id": 0})
     if user:
@@ -151,7 +162,7 @@ async def verify_otp(req: VerifyOtpReq):
 
 @api_router.post("/auth/register")
 async def register(req: RegisterReq):
-    if req.otp != MOCK_OTP:
+    if not otp_service.verify_otp(req.phone, req.otp):
         raise HTTPException(status_code=400, detail="Invalid OTP")
     existing = await db.users.find_one({"phone": req.phone})
     if existing:
@@ -159,15 +170,15 @@ async def register(req: RegisterReq):
     if not req.selfie_base64 or len(req.selfie_base64) < 50:
         raise HTTPException(status_code=400, detail="Selfie required for face verification")
 
-    # Mocked face+gender+liveness: assume verified as female
-    face_verification = {
-        "verified": True,
-        "gender": "female",
-        "liveness_score": 0.96,
-        "confidence": 0.97,
-        "provider": "mock",
-        "verified_at": iso(now_utc()),
-    }
+    # Real AI face + gender + liveness verification (Emergent LLM / GPT-4o vision)
+    verify_result = await face_verify.verify_selfie(req.selfie_base64, session_id=f"register-{req.phone}")
+    if not verify_result.get("verified") or verify_result.get("gender") != "female":
+        raise HTTPException(status_code=400, detail={
+            "code": "face_verification_failed",
+            "message": verify_result.get("reason") or "Face verification failed. HerRide is a women-only platform.",
+            "verify_result": verify_result,
+        })
+    face_verification = {**verify_result, "verified_at": iso(now_utc())}
 
     user_id = str(uuid.uuid4())
     user = {
@@ -176,7 +187,7 @@ async def register(req: RegisterReq):
         "name": req.name,
         "email": req.email,
         "role": req.role,
-        "gender": "female",
+        "gender": face_verification.get("gender", "female"),
         "face_verification": face_verification,
         "created_at": iso(now_utc()),
         "profile_photo": req.selfie_base64[:200000],  # store trimmed if huge
@@ -474,8 +485,59 @@ async def create_sos(req: SosReq, user = Depends(get_current_user)):
 
 
 # ================= Admin =================
+class AdminLoginReq(BaseModel):
+    email: EmailStr
+    password: str
+
+
+def make_admin_token(email: str) -> str:
+    payload = {
+        "sub": f"admin:{email}",
+        "role": "admin",
+        "email": email,
+        "exp": now_utc() + timedelta(days=7),
+        "iat": now_utc(),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALG)
+
+
+async def require_admin(cred: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+    if not cred:
+        raise HTTPException(status_code=401, detail="Admin token required")
+    try:
+        payload = jwt.decode(cred.credentials, JWT_SECRET, algorithms=[JWT_ALG])
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    if payload.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    return payload
+
+
+async def _ensure_admin_seed():
+    doc = await db.admins.find_one({"email": ADMIN_EMAIL})
+    if not doc:
+        hashed = bcrypt.hashpw(ADMIN_PASSWORD.encode(), bcrypt.gensalt()).decode()
+        await db.admins.insert_one({
+            "id": str(uuid.uuid4()),
+            "email": ADMIN_EMAIL,
+            "password_hash": hashed,
+            "created_at": iso(now_utc()),
+        })
+        logger.info("Seeded admin user %s", ADMIN_EMAIL)
+
+
+@api_router.post("/admin/login")
+async def admin_login(req: AdminLoginReq):
+    doc = await db.admins.find_one({"email": req.email.lower()})
+    if not doc:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    if not bcrypt.checkpw(req.password.encode(), doc["password_hash"].encode()):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    return {"token": make_admin_token(doc["email"]), "email": doc["email"]}
+
+
 @api_router.get("/admin/stats")
-async def admin_stats():
+async def admin_stats(_=Depends(require_admin)):
     total_customers = await db.users.count_documents({"role": "customer"})
     total_riders = await db.users.count_documents({"role": "rider"})
     verified_riders = await db.users.count_documents({"role": "rider", "rider.verification_status": "verified"})
@@ -501,7 +563,7 @@ async def admin_stats():
     }
 
 @api_router.get("/admin/users")
-async def admin_users(role: Optional[str] = None):
+async def admin_users(role: Optional[str] = None, _=Depends(require_admin)):
     q = {}
     if role in ("customer", "rider"):
         q["role"] = role
@@ -509,11 +571,11 @@ async def admin_users(role: Optional[str] = None):
     return users
 
 @api_router.get("/admin/rides")
-async def admin_rides():
+async def admin_rides(_=Depends(require_admin)):
     return await db.rides.find({}, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
 
 @api_router.get("/admin/sos")
-async def admin_sos():
+async def admin_sos(_=Depends(require_admin)):
     return await db.sos_events.find({}, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
 
 
@@ -532,6 +594,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.on_event("startup")
+async def _startup():
+    await _ensure_admin_seed()
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

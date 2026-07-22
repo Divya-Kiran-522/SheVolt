@@ -24,7 +24,7 @@ function RootNavigator() {
     const inAuth = seg0 === '(auth)' || seg0 === undefined;
     const inCustomer = seg0 === '(customer)';
     const inRider = seg0 === '(rider)';
-    const isAdmin = seg0 === 'admin';
+    const isAdmin = seg0 === 'admin' || seg0 === 'admin-login';
     // Top-level routes accessible to any authenticated user regardless of role
     const shared = new Set(['book', 'ride']);
 

@@ -53,7 +53,7 @@ export default function Welcome() {
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.onSurfaceSecondary} />
           </Pressable>
-          <Pressable testID="admin-link" onPress={() => router.push('/admin')} style={{ alignSelf: 'center', marginTop: spacing.md }}>
+          <Pressable testID="admin-link" onPress={() => router.push('/admin-login')} style={{ alignSelf: 'center', marginTop: spacing.md }}>
             <Text style={styles.adminLink}>Admin Dashboard →</Text>
           </Pressable>
         </View>

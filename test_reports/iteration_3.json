@@ -1,0 +1,58 @@
+{
+  "summary": "Iteration 3 focused on the 4 new capabilities: (1) admin JWT flow, (2) real face verification with mock fallback, (3) Twilio OTP env-gated mock, (4) MockMap fallback on web. Backend: 31/31 pytest passed on the public URL including full admin auth matrix (no token → 401, garbage token → 401, customer token → 403, admin token → 200) across /admin/stats,/users,/rides,/sos; wrong admin password/email → 401; send-otp still returns dev_otp=123456 (Twilio env empty); register with selfie <50 chars → 400; register with stub selfie (data-url + 100 A's) → 200 with face_verification.provider='mock' and gender='female'. Frontend web: Welcome loads cleanly (no metro 500 — react-native-maps successfully excluded on web via RealMap.web.tsx). Admin flow works end-to-end on the public URL: welcome → admin-link → /admin-login → wrong pw shows 'Invalid credentials' toast, correct creds navigate to /admin → Overview stats render (customers=6), Users tab shows TEST_ users, Rides + SOS tabs render, logout button clears token and redirects to /admin-login (verified by re-navigating to /admin → bounced back). Customer booking smoke path (where-to → suggestion → moto → confirm → /ride/<id> with SOS+cancel) also verified via a customer created directly from the API (iteration 1 & 2 flows still intact). CRITICAL BUG: web customer signup via UI is BROKEN — WEB_FALLBACK_SELFIE in /app/frontend/app/(auth)/face-verify.tsx line 14 uses 'iVBORw0KGgo'.repeat(30) = 330 chars post-strip, which is ABOVE the 200-char mock threshold in /app/backend/services/face_verify.py:36, so backend attempts the real GPT-4o call with invalid image bytes → litellm.BadRequestError 'Invalid base64 image_url' → registration 400 → user gets 'Verification failed' screen and cannot progress. This directly contradicts the promise in the review request that the web preview stub should hit the mock branch. Fix: shorten WEB_FALLBACK_SELFIE so post-strip length < 200 (e.g. 'A'.repeat(100)), or raise the face_verify threshold. Deprecated RN-Web warnings from iteration 2 still present (shadow*, props.pointerEvents, useNativeDriver) — non-blocking.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "(auth)/face-verify.tsx WEB_FALLBACK_SELFIE",
+        "issue": "Constant WEB_FALLBACK_SELFIE = 'data:image/jpeg;base64,' + 'iVBORw0KGgo'.repeat(30). Post-strip length = 330 chars, which is >= 200 threshold in backend services/face_verify.py, so backend skips the mock branch and calls GPT-4o with invalid base64 → 400 'Invalid base64 image_url' → user sees 'Verification failed' and cannot register on web. Fix: reduce to e.g. 'A'.repeat(100) so post-strip len < 200 and the mock verifier is used. Reference: /app/frontend/app/(auth)/face-verify.tsx:14",
+        "testID": "start-scan-btn",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Customer signup (web preview)",
+        "issue": "Registration POST /api/auth/register returns 400 face_verification_failed because the WEB_FALLBACK_SELFIE sent by (auth)/face-verify.tsx is above the 200-char mock threshold in backend services/face_verify.py. Blocks all UI-driven signups on the web preview.",
+        "affected_testIDs": ["start-scan-btn", "finish-verify-btn"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Deprecated on RN Web >=0.76 (migrate to boxShadow). Occurs in book.tsx, ride/[id].tsx, (customer)/index.tsx, (rider)/index.tsx, admin.tsx headerBtn/sheet/statCard styles."},
+      {"component": "props.pointerEvents", "issue": "pointerEvents used as prop is deprecated in RN Web; move to style.pointerEvents. Reference: book.tsx:70, ride/[id].tsx:106, (customer)/index.tsx:34, (rider)/index.tsx:70."},
+      {"component": "Animated useNativeDriver on web", "issue": "Warning 'useNativeDriver is not supported' fires on the face-verify scan animation. Non-blocking on web but produces noisy console warnings — gate with Platform.OS !== 'web' or set useNativeDriver:false on web."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_herride_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "CRITICAL: In /app/frontend/app/(auth)/face-verify.tsx line 14, shorten WEB_FALLBACK_SELFIE so its post-strip length is < 200 chars. Suggested value: const WEB_FALLBACK_SELFIE = 'data:image/jpeg;base64,' + 'A'.repeat(100); — this makes it hit the mock branch in services/face_verify.py:36 and lets web signup complete as documented.",
+    "LOW: Silence RN Web deprecation warnings (shadow*, pointerEvents prop, useNativeDriver on web) — non-blocking but noisy."
+  ],
+  "critical_code_review_comments": [
+    "Admin JWT wiring is clean: separate token key herride.admin_token, api() has admin:true flag that pulls from AsyncStorage, and admin.tsx logs out on 401/403 by clearing the token — matches the playbook.",
+    "RealMap.web.tsx simply re-exports MockMap — perfect fix for the react-native-maps metro bundling issue on web.",
+    "Backend admin endpoints correctly return 401 (no/garbage token) and 403 (non-admin JWT) via require_admin dependency. bcrypt seeding is idempotent. Admin seed runs on startup.",
+    "face_verify.py mock branch triggers on len(b64) < 200 post-strip OR missing EMERGENT_LLM_KEY — logic is sound; only the frontend fallback stub is misaligned with this threshold."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_herride_backend.py (rewritten: added admin JWT tests, stub-selfie mock-verified tests, short-selfie 400 test, kept smoke tests for rides/wallet/SOS)",
+    "/app/test_reports/iteration_3.json (new)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated)"
+  ],
+  "success_rate": {
+    "backend": "100% (31/31 pytest)",
+    "frontend": "80% (admin flow, MockMap fallback, welcome, existing customer book+ride verified; UI-driven signup blocked by WEB_FALLBACK_SELFIE bug)"
+  },
+  "seed_data_creation": "Backend fixtures created TEST_Priya (customer) and TEST_Anjali (rider) with random 10-digit phones via /api/auth/register + stub selfie. Admin user is seeded automatically by the backend startup hook (admin@herride.app).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After main agent shortens WEB_FALLBACK_SELFIE (see action_items), re-run only the customer signup UI flow (welcome → role-customer → phone → OTP 123456 → name → start-scan-btn → finish-verify-btn → customer-home) — everything else already verified. Public URL: https://womenbike-taxi.preview.emergentagent.com. Admin creds admin@herride.app / HerRide@2026!. OTP mock = 123456. Working testIDs for admin flow: admin-link, admin-email-input, admin-password-input, admin-login-btn, admin-login-back, admin-back, admin-logout, admin-tabs, tab-overview|users|rides|sos, filter-all|customer|rider, stat-customers, stat-riders. Pytest file: /app/backend/tests/test_herride_backend.py — 31/31 passing.",
+  "rca_of_issue": "RCA of the web-signup failure: face_verify.py returns a permissive mock verdict only when the post-data-url base64 length is under 200 chars. The frontend fallback constant WEB_FALLBACK_SELFIE was defined as 'iVBORw0KGgo'.repeat(30) = 330 chars — above the threshold. So the backend attempted the real GPT-4o call with fabricated base64, which litellm rejected with 'Invalid base64 image_url'. The exception handler in face_verify.py then returns verified:False, which /api/auth/register turns into HTTP 400 face_verification_failed. Reproduction: on the web preview, tap I'm a Rider → enter any new 10-digit phone → OTP 123456 → name → tap 'Verify (demo mode)' → wait ~3s → the scan finishes with a red X and message 'Verification service error: OpenAIException - Invalid base64 image_url'. Mitigation: reduce WEB_FALLBACK_SELFIE to a shorter placeholder so post-strip len < 200 (mock branch fires). Verified via pytest that a stub payload 'data:image/jpeg;base64,' + 'A'*100 produces face_verification.provider='mock' and 200 OK."
+}

@@ -20,7 +20,7 @@ const DOCS: { key: DocKey; icon: keyof typeof Ionicons.glyphMap; title: string; 
 
 export default function RiderDocs() {
   const router = useRouter();
-  const { phone, otp, name, email } = useLocalSearchParams<{ phone: string; otp: string; name: string; email: string }>();
+  const { phone, otp, name, email, selfie } = useLocalSearchParams<{ phone: string; otp: string; name: string; email: string; selfie?: string }>();
   const [uploaded, setUploaded] = useState<Record<DocKey, boolean>>({ gov_id: false, license: false, bike_doc: false });
   const [police, setPolice] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,7 +36,7 @@ export default function RiderDocs() {
         method: 'POST',
         body: JSON.stringify({
           phone, otp, name, email: email || null, role: 'rider',
-          selfie_base64: MOCK_DOC,
+          selfie_base64: selfie || MOCK_DOC,
           gov_id_base64: uploaded.gov_id ? MOCK_DOC : null,
           license_base64: uploaded.license ? MOCK_DOC : null,
           bike_doc_base64: uploaded.bike_doc ? MOCK_DOC : null,

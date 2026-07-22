@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/MockMap';
+import MockMap from '@/src/components/RealMap';
 import { useAuth } from '@/src/context/AuthContext';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
