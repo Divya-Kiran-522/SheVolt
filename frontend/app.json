@@ -17,7 +17,8 @@
         "NSCameraUsageDescription": "Take a selfie to verify your identity",
         "NSLocationWhenInUseUsageDescription": "Show your live location on the map for booking rides",
         "NSPhotoLibraryUsageDescription": "Upload documents for rider verification"
-      }
+      },
+      "bundleIdentifier": "com.emergent.womenbiketaxi.yyklnx"
     },
     "android": {
       "adaptiveIcon": {
@@ -25,12 +26,18 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_MEDIA_IMAGES"
+      ],
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyDK9VX-WRN-pbaFloPm3gk-mwjKGJP9Th0"
         }
-      }
+      },
+      "package": "com.emergent.womenbiketaxi.yyklnx"
     },
     "web": {
       "bundler": "metro",
@@ -53,6 +60,13 @@
         {
           "cameraPermission": "Take a selfie to verify your identity",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Upload rider documents (Aadhaar, licence, RC) for verification",
+          "cameraPermission": "Capture rider documents (Aadhaar, licence, RC) for verification"
         }
       ]
     ],

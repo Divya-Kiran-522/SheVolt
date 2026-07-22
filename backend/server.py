@@ -514,9 +514,9 @@ async def require_admin(cred: Optional[HTTPAuthorizationCredentials] = Depends(s
 
 
 async def _ensure_admin_seed():
+    hashed = bcrypt.hashpw(ADMIN_PASSWORD.encode(), bcrypt.gensalt()).decode()
     doc = await db.admins.find_one({"email": ADMIN_EMAIL})
     if not doc:
-        hashed = bcrypt.hashpw(ADMIN_PASSWORD.encode(), bcrypt.gensalt()).decode()
         await db.admins.insert_one({
             "id": str(uuid.uuid4()),
             "email": ADMIN_EMAIL,
@@ -524,6 +524,11 @@ async def _ensure_admin_seed():
             "created_at": iso(now_utc()),
         })
         logger.info("Seeded admin user %s", ADMIN_EMAIL)
+    else:
+        # Sync password hash if the env password has changed
+        if not bcrypt.checkpw(ADMIN_PASSWORD.encode(), doc["password_hash"].encode()):
+            await db.admins.update_one({"email": ADMIN_EMAIL}, {"$set": {"password_hash": hashed, "rotated_at": iso(now_utc())}})
+            logger.info("Rotated admin password for %s", ADMIN_EMAIL)
 
 
 @api_router.post("/admin/login")
