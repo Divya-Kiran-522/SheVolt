@@ -10,8 +10,8 @@ import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
 import { showToast } from '@/src/components/Toast';
 
-// Fallback selfie for web preview (no camera) — a small JPEG stub so backend LLM call is skipped and mock verifier kicks in.
-const WEB_FALLBACK_SELFIE = 'data:image/jpeg;base64,' + 'iVBORw0KGgo'.repeat(30);
+// Fallback selfie for web preview (no camera) — a tiny stub so backend LLM call is skipped and mock verifier kicks in (post-strip length must be < 200).
+const WEB_FALLBACK_SELFIE = 'data:image/jpeg;base64,' + 'A'.repeat(100);
 
 type Phase = 'idle' | 'scanning' | 'verified' | 'failed';
 

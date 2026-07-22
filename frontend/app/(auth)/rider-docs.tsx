@@ -9,7 +9,7 @@ import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
 import { showToast } from '@/src/components/Toast';
 
-const MOCK_DOC = 'data:image/jpeg;base64,' + 'iVBORw0KGgo'.repeat(30);
+const MOCK_DOC = 'data:image/jpeg;base64,' + 'A'.repeat(100);
 
 type DocKey = 'gov_id' | 'license' | 'bike_doc';
 const DOCS: { key: DocKey; icon: keyof typeof Ionicons.glyphMap; title: string; desc: string }[] = [
