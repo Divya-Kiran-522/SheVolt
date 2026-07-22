@@ -1,0 +1,41 @@
+{
+  "summary": "HerRide MVP tested end-to-end. Backend: 19/19 pytest passed (auth OTP, register customer/rider with docs, /auth/me, ride lifecycle book→accept→start→complete with correct wallet debits/credits (fare from customer, 80% to rider), cancel, rate, rider status/earnings, wallet top-up, SOS, admin stats/users/rides/sos). Frontend: Welcome (both role cards + Admin link), phone→OTP→register→face-verify→customer home flow works end-to-end. Admin dashboard fully functional (Overview stat cards, Users w/ filters, Rides, SOS tabs all render live data). CRITICAL bug: customer cannot reach /book or /ride/[id] because the RootNavigator auth guard in app/_layout.tsx redirects any top-level segment (not '(customer)'/'(rider)'/'admin'/'(auth)') back to the role home, so 'Where to?', 'Book Now', 'quick-*' taps do nothing and the entire ride flow is unreachable from the UI. This also blocks rider tapping Accept on a pending ride (navigates to /ride/[id] which then bounces back to /(rider)) and blocks the rating modal at ride end. No deprecated Expo packages detected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "app/_layout.tsx RootNavigator", "issue": "Auth guard redirects any route outside '(auth)|(customer)|(rider)|admin' to role home. Result: '/book' and '/ride/[id]' are unreachable. Tapping 'Where to?', 'Book Now', 'quick-Home/Work/Mom's' on customer home does nothing (stays on customer-home). Rider 'Accept' cannot navigate to /ride/[id]. Reference: /app/frontend/app/_layout.tsx:21-37", "testID": "where-to-btn, book-now-btn, quick-*", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Customer book ride → /book → /ride/[id]", "issue": "Blocked at /book because RootNavigator replaces route back to /(customer). Entire booking, ride status, OTP display, SOS-during-ride, rating modal path is UNREACHABLE from the UI (backend APIs themselves work).", "affected_testIDs": ["where-to-btn", "book-now-btn", "book-screen", "sugg-*", "confirm-book-btn", "ride-screen"]},
+      {"flow": "Rider accept ride → /ride/[id]", "issue": "Same root cause: /ride/[id] is a top-level segment 'ride' so the guard replaces it with /(rider). Rider cannot see the active ride screen, cannot Start/Complete via UI.", "affected_testIDs": ["ride-screen", "start-ride-btn", "complete-ride-btn"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_herride_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix app/_layout.tsx RootNavigator: whitelist 'book' and 'ride' (and any future shared top-level routes) so the auth-guard does NOT redirect authenticated users away from them. Example: `const isShared = ['book','ride'].includes(segments[0] as string); if (isAdmin || isShared) return;` before the role-based replace. Then re-test the full customer booking flow (/book → confirm → /ride/[id]) and rider accept → start → complete → customer rating modal."
+  ],
+  "critical_code_review_comments": [
+    "app/_layout.tsx: role-based redirect is too aggressive – it must permit shared top-level routes (book, ride).",
+    "server.py:352 uses `$inc` on `rider.total_rides` which is fine, but rating computation at server.py:377-382 uses `total_rides` BEFORE it is incremented via /complete. Because /complete increments total_rides but /rate is a separate call, order-of-calls may skew the average. Minor.",
+    "server.py stores full selfie base64 (trimmed to 200KB) on the user document – acceptable for MVP but consider a separate collection/GridFS for production.",
+    "Admin endpoints /admin/* have zero auth – acknowledged as MVP demo but should be flagged for production."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_herride_backend.py (new)",
+    "/app/test_reports/iteration_1.json (new)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "50%"},
+  "seed_data_creation": "Tests create fresh TEST_* customers and TEST_* riders per run with random phone numbers to avoid duplicate-phone conflicts. No manual seeding needed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend is solid – reuse /app/backend/tests/test_herride_backend.py (pytest, JUnit output). For frontend, the whole booking + ride lifecycle UI is currently unreachable due to the _layout.tsx guard – once that is fixed, re-run the customer signup → book → confirm → ride screen → SOS → rating flow and rider Online → Nearby Requests → Accept → Start → Complete flow. TestIDs to use: welcome-screen, role-customer-btn, role-rider-btn, admin-link, phone-input, send-otp-btn, otp-input, verify-otp-btn, name-input, continue-btn, start-scan-btn, finish-verify-btn, customer-home, where-to-btn, book-now-btn, book-screen, destination-input, sugg-<label>, ride-opt-moto, ride-opt-moto_plus, confirm-book-btn, admin-tabs, tab-<overview|users|rides|sos>, filter-<all|customer|rider>. AsyncStorage token key: 'herride.token'. Universal OTP: 123456. Public URL: EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env.",
+  "rca_of_issue": "Root cause: /app/frontend/app/_layout.tsx lines 21-37. `useEffect` runs on every segment change. For a signed-in customer navigating to /book, segments[0]==='book' → inCustomer=false → `router.replace('/(customer)')` fires immediately, effectively cancelling the navigation. Same for /ride/[id] (segments[0]==='ride'). Reproduction: sign up any customer, tap 'Book Now' or 'Where to?', observe URL stays at '/' and book-screen never mounts. Mitigation: add shared-route whitelist before the role redirect – e.g. `const shared = ['book','ride']; if (isAdmin || shared.includes(segments[0] as string)) return;`. After fix, /book and /ride/[id] will mount and the full user-visible ride flow will work (backend already supports it, proven by 19/19 pytest passes)."
+}
