@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import MockMap from './MockMap';
 
 type Pin = { top: string; left: string; color?: string; icon?: any };
@@ -12,25 +12,46 @@ type Props = {
   showRoute?: boolean;
   pickup?: Coord;
   drop?: Coord;
+  currentLocation?: Coord;
 };
 
 export default function RealMap(props: Props) {
-  const { pickup, drop, variant } = props;
-  // If no coordinates provided, fall back to the MockMap so existing screens still look great
-  if (!pickup && !drop) return <MockMap {...props} />;
+  const { pickup, drop, currentLocation, variant } = props;
+  const mapRef = useRef<MapView | null>(null);
 
-  const region = pickup
-    ? { latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 }
-    : { latitude: 28.6139, longitude: 77.209, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+  const focus = pickup || currentLocation;
+
+  useEffect(() => {
+    if (!mapRef.current || !focus) return;
+    const region: Region = {
+      latitude: focus.lat,
+      longitude: focus.lng,
+      latitudeDelta: 0.03,
+      longitudeDelta: 0.03,
+    };
+    mapRef.current.animateToRegion(region, 600);
+  }, [focus?.lat, focus?.lng]);
+
+  // With no coords at all, show the mock so the UI never renders a grey square
+  if (!pickup && !drop && !currentLocation) return <MockMap {...props} />;
+
+  const initialRegion: Region = {
+    latitude: focus?.lat ?? 28.6139,
+    longitude: focus?.lng ?? 77.209,
+    latitudeDelta: 0.05,
+    longitudeDelta: 0.05,
+  };
 
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         provider={PROVIDER_GOOGLE}
         style={StyleSheet.absoluteFill}
-        initialRegion={region}
+        initialRegion={initialRegion}
         showsUserLocation
         showsMyLocationButton={false}
+        showsCompass={false}
         userInterfaceStyle={variant === 'dark' ? 'dark' : 'light'}
       >
         {pickup && (

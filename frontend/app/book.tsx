@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import MockMap from '@/src/components/RealMap';
 import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
+import { useDeviceLocation } from '@/src/hooks/useDeviceLocation';
 
 const SUGGESTIONS = [
   { label: 'Cyber Hub, Gurugram', lat: 28.4949, lng: 77.089 },
@@ -17,13 +18,14 @@ const SUGGESTIONS = [
   { label: 'Noida Sector 18', lat: 28.5706, lng: 77.3272 },
 ];
 
-const PICKUP = { lat: 28.6139, lng: 77.209, label: 'Current Location' };
-
 type Step = 'destination' | 'estimate' | 'confirming';
 
 export default function Book() {
   const router = useRouter();
-  const { schedule } = useLocalSearchParams<{ schedule?: string }>();
+  const { schedule, plat, plng, plabel } = useLocalSearchParams<{ schedule?: string; plat?: string; plng?: string; plabel?: string }>();
+  const passed = plat && plng ? { lat: parseFloat(plat), lng: parseFloat(plng), label: plabel || 'Current Location' } : null;
+  const { coords, loading: locLoading } = useDeviceLocation(!passed);
+  const pickup = useMemo(() => passed || coords || { lat: 28.6139, lng: 77.209, label: 'Current Location' }, [passed, coords]);
   const [step, setStep] = useState<Step>('destination');
   const [query, setQuery] = useState('');
   const [drop, setDrop] = useState<any>(null);
@@ -37,7 +39,7 @@ export default function Book() {
     setDrop(s);
     setLoading(true);
     try {
-      const r = await api('/rides/estimate', { method: 'POST', body: JSON.stringify({ pickup: PICKUP, drop: s }) });
+      const r = await api('/rides/estimate', { method: 'POST', body: JSON.stringify({ pickup, drop: s }) });
       setEst(r);
       setStep('estimate');
     } catch (e: any) { showToast(e.message, 'error'); }
@@ -47,7 +49,7 @@ export default function Book() {
   const confirmBook = async () => {
     setStep('confirming');
     try {
-      const ride = await api('/rides/book', { method: 'POST', body: JSON.stringify({ pickup: PICKUP, drop, ride_type: rideType, scheduled_at: schedule ? new Date(Date.now() + 3600000).toISOString() : null }) });
+      const ride = await api('/rides/book', { method: 'POST', body: JSON.stringify({ pickup, drop, ride_type: rideType, scheduled_at: schedule ? new Date(Date.now() + 3600000).toISOString() : null }) });
       showToast('Ride booked! Finding a captain…', 'success');
       router.replace(`/ride/${ride.id}`);
     } catch (e: any) {
@@ -60,6 +62,9 @@ export default function Book() {
     <View style={styles.container} testID="book-screen">
       <View style={styles.mapWrap}>
         <MockMap
+          pickup={pickup}
+          drop={drop || undefined}
+          currentLocation={pickup}
           pins={[
             { top: '30%', left: '35%', color: colors.success, icon: 'radio-button-on' },
             ...(drop ? [{ top: '60%' as any, left: '60%' as any, color: colors.brandPrimary, icon: 'location' as const }] : []),
@@ -84,7 +89,7 @@ export default function Book() {
             <View style={styles.locStack}>
               <View style={styles.locItem}>
                 <View style={[styles.locDot, { backgroundColor: colors.success }]} />
-                <Text style={styles.locLabel} numberOfLines={1}>{PICKUP.label}</Text>
+                <Text style={styles.locLabel} numberOfLines={1}>{locLoading ? 'Locating you…' : pickup.label}</Text>
               </View>
               <View style={styles.locItem}>
                 <View style={[styles.locDot, { backgroundColor: colors.brandPrimary }]} />

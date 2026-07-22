@@ -9,6 +9,7 @@ import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
 import { showToast } from '@/src/components/Toast';
+import { useDeviceLocation } from '@/src/hooks/useDeviceLocation';
 
 export default function RiderHome() {
   const { user, refresh } = useAuth();
@@ -18,6 +19,7 @@ export default function RiderHome() {
   const [current, setCurrent] = useState<any>(null);
   const [active, setActive] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const { coords } = useDeviceLocation();
   const router = useRouter();
 
   const loadPending = async () => {
@@ -44,7 +46,9 @@ export default function RiderHome() {
 
   const toggleOnline = async () => {
     try {
-      await api('/riders/status', { method: 'POST', body: JSON.stringify({ online: !online }) });
+      const payload: any = { online: !online };
+      if (coords) payload.location = { lat: coords.lat, lng: coords.lng, label: coords.label };
+      await api('/riders/status', { method: 'POST', body: JSON.stringify(payload) });
       setOnline(!online);
       showToast(!online ? 'You are online' : 'You are offline', 'success');
       refresh();
@@ -64,7 +68,11 @@ export default function RiderHome() {
   return (
     <View style={styles.container} testID="rider-home">
       <View style={styles.mapWrap}>
-        <MockMap variant={online ? 'light' : 'dark'} pins={online ? [{ top: '40%', left: '30%', icon: 'person' }, { top: '55%', left: '65%', icon: 'person' }] : []} />
+        <MockMap
+          variant={online ? 'light' : 'dark'}
+          currentLocation={coords || undefined}
+          pins={online ? [{ top: '40%', left: '30%', icon: 'person' }, { top: '55%', left: '65%', icon: 'person' }] : []}
+        />
       </View>
 
       <SafeAreaView style={styles.headerAbs} edges={['top']} pointerEvents="box-none">

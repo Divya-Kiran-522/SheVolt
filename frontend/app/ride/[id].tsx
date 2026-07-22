@@ -96,6 +96,8 @@ export default function RideDetail() {
     <View style={styles.container} testID="ride-detail">
       <View style={styles.mapWrap}>
         <MockMap
+          pickup={ride.pickup ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
+          drop={ride.drop ? { lat: ride.drop.lat, lng: ride.drop.lng } : undefined}
           pins={[
             { top: '30%', left: '35%', color: colors.success, icon: 'radio-button-on' },
             { top: '60%', left: '60%', color: colors.brandPrimary, icon: 'location' },

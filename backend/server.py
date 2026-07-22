@@ -228,6 +228,28 @@ async def me(user = Depends(get_current_user)):
     return user
 
 
+class VerifyFaceReq(BaseModel):
+    selfie_base64: str
+    session_id: Optional[str] = None
+
+
+@api_router.post("/verify/face")
+async def preflight_face_verify(req: VerifyFaceReq):
+    """Standalone face+gender+liveness check. Returns the raw verdict without registering
+    a user. The women-only rule (gender=female + liveness) is applied here too — the
+    endpoint responds 400 on failure so the frontend can stop the signup flow early."""
+    if not req.selfie_base64 or len(req.selfie_base64) < 50:
+        raise HTTPException(status_code=400, detail="Selfie required for face verification")
+    result = await face_verify.verify_selfie(req.selfie_base64, session_id=req.session_id or f"preflight-{uuid.uuid4()}")
+    if not result.get("verified") or result.get("gender") != "female":
+        raise HTTPException(status_code=400, detail={
+            "code": "face_verification_failed",
+            "message": result.get("reason") or "Face verification failed. HerRide is a women-only platform.",
+            "verify_result": result,
+        })
+    return result
+
+
 # ================= Rides =================
 BASE_FARE = 25.0
 PER_KM = 8.0

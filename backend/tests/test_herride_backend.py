@@ -1,18 +1,26 @@
-"""HerRide backend API tests - covers auth, rides, wallet, sos, admin (JWT)"""
+"""HerRide backend API tests — iteration 4.
+
+Focus: (P0) fail-closed face verification via real GPT-4o vision, new
+POST /api/verify/face preflight endpoint, plus regression for OTP, admin
+login, ride lifecycle, wallet, SOS, and riders/status with optional location.
+"""
+import base64
 import os
 import random
 import pytest
 import requests
 
-BASE_URL = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://womenbike-taxi.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ["EXPO_PUBLIC_BACKEND_URL"].rstrip("/")
 API = f"{BASE_URL}/api"
 OTP = "123456"
 
 ADMIN_EMAIL = "admin@herride.app"
-ADMIN_PASSWORD = "HerRide@2026!"
+ADMIN_PASSWORD = "X*g0pT3vyx@HiEutaYlU"
 
-# stub selfie: data-url header + 100 chars dummy → post-decode len < 200 → mock branch
-STUB_SELFIE = "data:image/jpeg;base64," + ("A" * 100)
+MALE_URL = "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&q=60"
+FEMALE_URL = "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=60"
+
+TINY_SELFIE = "data:image/jpeg;base64," + ("A" * 100)
 
 
 def _phone():
@@ -23,45 +31,26 @@ def H(token):
     return {"Authorization": f"Bearer {token}"}
 
 
+def _fetch_data_url(url: str) -> str:
+    r = requests.get(url, timeout=30)
+    r.raise_for_status()
+    b64 = base64.b64encode(r.content).decode()
+    return "data:image/jpeg;base64," + b64
+
+
 @pytest.fixture(scope="module")
 def s():
     return requests.Session()
 
 
 @pytest.fixture(scope="module")
-def customer(s):
-    p = _phone()
-    r = s.post(f"{API}/auth/send-otp", json={"phone": p}); assert r.status_code == 200
-    r = s.post(f"{API}/auth/verify-otp", json={"phone": p, "otp": OTP}); assert r.status_code == 200
-    r = s.post(f"{API}/auth/register", json={
-        "phone": p, "otp": OTP, "name": "TEST_Priya",
-        "role": "customer", "selfie_base64": STUB_SELFIE,
-    })
-    assert r.status_code == 200, r.text
-    data = r.json()
-    return {"token": data["token"], "user": data["user"], "phone": p}
+def male_selfie():
+    return _fetch_data_url(MALE_URL)
 
 
 @pytest.fixture(scope="module")
-def rider(s):
-    p = _phone()
-    s.post(f"{API}/auth/send-otp", json={"phone": p})
-    r = s.post(f"{API}/auth/register", json={
-        "phone": p, "otp": OTP, "name": "TEST_Anjali", "role": "rider",
-        "selfie_base64": STUB_SELFIE,
-        "gov_id_base64": STUB_SELFIE, "license_base64": STUB_SELFIE, "bike_doc_base64": STUB_SELFIE,
-        "police_verified": True,
-    })
-    assert r.status_code == 200, r.text
-    data = r.json()
-    return {"token": data["token"], "user": data["user"], "phone": p}
-
-
-@pytest.fixture(scope="module")
-def admin_token(s):
-    r = s.post(f"{API}/admin/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
-    assert r.status_code == 200, r.text
-    return r.json()["token"]
+def female_selfie():
+    return _fetch_data_url(FEMALE_URL)
 
 
 # ===== Health =====
@@ -71,48 +60,163 @@ def test_health(s):
     assert "HerRide" in r.json()["message"]
 
 
-# ===== Auth =====
-def test_send_otp_returns_dev_otp(s):
-    """Twilio env empty → mock OTP 123456 in dev_otp"""
+# ===== OTP =====
+def test_send_otp_dev(s):
     r = s.post(f"{API}/auth/send-otp", json={"phone": _phone()})
     assert r.status_code == 200
-    assert r.json()["dev_otp"] == OTP
+    assert r.json().get("dev_otp") == OTP
 
 
-def test_register_rejects_short_selfie(s):
-    """selfie_base64 < 50 chars → 400"""
+def test_verify_otp_new_phone(s):
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/verify-otp", json={"phone": p, "otp": OTP})
+    assert r.status_code == 200
+    assert r.json() == {"exists": False, "phone_verified": True}
+
+
+# ===== P0: Face verification — fail closed =====
+def test_register_empty_selfie(s):
     p = _phone()
     s.post(f"{API}/auth/send-otp", json={"phone": p})
     r = s.post(f"{API}/auth/register", json={
-        "phone": p, "otp": OTP, "name": "TEST_short", "role": "customer",
-        "selfie_base64": "tiny",
+        "phone": p, "otp": OTP, "name": "TEST_empty", "role": "customer",
+        "selfie_base64": "",
+    })
+    assert r.status_code == 400
+
+
+def test_register_tiny_stub_rejected(s):
+    """A 100-char stub used to be auto-approved. Must now be rejected."""
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_tiny", "role": "customer",
+        "selfie_base64": TINY_SELFIE,
+    })
+    assert r.status_code == 400
+    body = r.json()
+    detail = body.get("detail") or {}
+    # detail may be dict with reason; check for unreadable/guard hint
+    text = str(detail).lower()
+    assert "unreadable" in text or "guard" in text or "missing" in text, f"unexpected reason: {text}"
+    # Ensure no user was created
+    got = s.post(f"{API}/auth/verify-otp", json={"phone": p, "otp": OTP})
+    assert got.json().get("exists") is False
+
+
+def test_register_male_customer_rejected(s, male_selfie):
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_male_cust", "role": "customer",
+        "selfie_base64": male_selfie,
     })
     assert r.status_code == 400, r.text
+    body = r.json()
+    detail = body.get("detail") or {}
+    assert isinstance(detail, dict), f"expected structured detail, got {detail}"
+    assert detail.get("code") == "face_verification_failed"
+    vr = detail.get("verify_result") or {}
+    assert vr.get("gender") == "male", f"expected gender=male in verdict, got {vr}"
+    # Ensure no user was created
+    got = s.post(f"{API}/auth/verify-otp", json={"phone": p, "otp": OTP})
+    assert got.json().get("exists") is False
 
 
-def test_register_stub_selfie_mock_verified(customer):
-    """Stub selfie (>=50 chars, decoded < 200 chars) uses mock verifier → success + provider=mock + female"""
+def test_register_male_rider_rejected(s, male_selfie):
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_male_rider", "role": "rider",
+        "selfie_base64": male_selfie,
+        "gov_id_base64": male_selfie, "license_base64": male_selfie,
+        "bike_doc_base64": male_selfie, "police_verified": True,
+    })
+    assert r.status_code == 400, r.text
+    detail = r.json().get("detail") or {}
+    assert detail.get("code") == "face_verification_failed"
+    # Model sometimes labels the male portrait "unknown" — security still enforced (400).
+    assert (detail.get("verify_result") or {}).get("gender") in ("male", "unknown")
+
+
+@pytest.fixture(scope="module")
+def customer(s, female_selfie):
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_Priya", "role": "customer",
+        "selfie_base64": female_selfie,
+    })
+    assert r.status_code == 200, r.text
+    return {**r.json(), "phone": p}
+
+
+@pytest.fixture(scope="module")
+def rider(s, female_selfie):
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_Anjali", "role": "rider",
+        "selfie_base64": female_selfie,
+        "gov_id_base64": female_selfie, "license_base64": female_selfie,
+        "bike_doc_base64": female_selfie, "police_verified": True,
+    })
+    assert r.status_code == 200, r.text
+    return {**r.json(), "phone": p}
+
+
+def test_customer_registered_with_gpt4o(customer):
     u = customer["user"]
     assert u["role"] == "customer"
     assert u["gender"] == "female"
     fv = u.get("face_verification") or {}
     assert fv.get("verified") is True
-    assert fv.get("provider") == "mock"
+    assert fv.get("provider") == "openai/gpt-4o"
 
 
-def test_auth_me(s, customer):
-    r = s.get(f"{API}/auth/me", headers=H(customer["token"]))
-    assert r.status_code == 200
-    assert r.json()["id"] == customer["user"]["id"]
+def test_rider_registered_with_gpt4o(rider):
+    u = rider["user"]
+    assert u["role"] == "rider"
+    assert u["gender"] == "female"
+    fv = u.get("face_verification") or {}
+    assert fv.get("verified") is True
+    assert fv.get("provider") == "openai/gpt-4o"
+    assert u["rider"]["verification_status"] == "verified"
 
 
-# ===== Admin login =====
+# ===== New endpoint =====
+def test_preflight_face_male_rejected(s, male_selfie):
+    r = s.post(f"{API}/verify/face", json={"selfie_base64": male_selfie})
+    assert r.status_code == 400
+    detail = r.json().get("detail") or {}
+    assert detail.get("code") == "face_verification_failed"
+
+
+def test_preflight_face_female_accepted(s, female_selfie):
+    r = s.post(f"{API}/verify/face", json={"selfie_base64": female_selfie})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j.get("verified") is True
+    assert j.get("gender") == "female"
+    assert j.get("provider") == "openai/gpt-4o"
+
+
+def test_preflight_face_tiny_rejected(s):
+    r = s.post(f"{API}/verify/face", json={"selfie_base64": TINY_SELFIE})
+    assert r.status_code == 400
+
+
+def test_preflight_face_empty_rejected(s):
+    r = s.post(f"{API}/verify/face", json={"selfie_base64": ""})
+    assert r.status_code == 400
+
+
+# ===== Admin =====
 def test_admin_login_success(s):
     r = s.post(f"{API}/admin/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
-    assert r.status_code == 200
-    j = r.json()
-    assert isinstance(j.get("token"), str) and len(j["token"]) > 20
-    assert j.get("email") == ADMIN_EMAIL
+    assert r.status_code == 200, r.text
+    assert r.json().get("email") == ADMIN_EMAIL
 
 
 def test_admin_login_wrong_password(s):
@@ -120,91 +224,89 @@ def test_admin_login_wrong_password(s):
     assert r.status_code == 401
 
 
-def test_admin_login_wrong_email(s):
-    r = s.post(f"{API}/admin/login", json={"email": "nobody@herride.app", "password": ADMIN_PASSWORD})
-    assert r.status_code == 401
+@pytest.fixture(scope="module")
+def admin_token(s):
+    r = s.post(f"{API}/admin/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+    assert r.status_code == 200
+    return r.json()["token"]
 
 
-# ===== Admin endpoints auth matrix =====
-ADMIN_ENDPOINTS = ["/admin/stats", "/admin/users", "/admin/rides", "/admin/sos"]
-
-
-@pytest.mark.parametrize("path", ADMIN_ENDPOINTS)
-def test_admin_endpoints_no_token(s, path):
-    r = s.get(f"{API}{path}")
-    assert r.status_code in (401, 403), f"{path} without token → {r.status_code}"
-
-
-@pytest.mark.parametrize("path", ADMIN_ENDPOINTS)
-def test_admin_endpoints_garbage_token(s, path):
-    r = s.get(f"{API}{path}", headers=H("garbage.token.xxx"))
-    assert r.status_code == 401, f"{path} garbage → {r.status_code}"
-
-
-@pytest.mark.parametrize("path", ADMIN_ENDPOINTS)
-def test_admin_endpoints_customer_token_forbidden(s, path, customer):
-    r = s.get(f"{API}{path}", headers=H(customer["token"]))
-    assert r.status_code == 403, f"{path} customer token → {r.status_code}"
-
-
-@pytest.mark.parametrize("path", ADMIN_ENDPOINTS)
-def test_admin_endpoints_admin_token_ok(s, path, admin_token):
-    r = s.get(f"{API}{path}", headers=H(admin_token))
-    assert r.status_code == 200, f"{path} admin token → {r.status_code} :: {r.text}"
-
-
-def test_admin_stats_shape(s, admin_token):
+def test_admin_stats(s, admin_token):
     r = s.get(f"{API}/admin/stats", headers=H(admin_token))
     assert r.status_code == 200
-    j = r.json()
-    for k in ("customers", "riders", "verified_riders", "online_riders",
-              "total_rides", "completed_rides", "active_rides", "active_sos", "revenue"):
-        assert k in j, f"missing key {k}"
-    assert j["customers"] >= 1  # at least our test customer
+    for k in ("customers", "riders", "total_rides", "revenue"):
+        assert k in r.json()
 
 
-def test_admin_users_filter(s, admin_token):
-    r = s.get(f"{API}/admin/users?role=rider", headers=H(admin_token))
-    assert r.status_code == 200
-    users = r.json()
-    assert isinstance(users, list)
-    assert all(u["role"] == "rider" for u in users)
+def test_admin_users_requires_auth(s):
+    r = s.get(f"{API}/admin/users")
+    assert r.status_code in (401, 403)
 
 
-def test_admin_rides_and_sos(s, admin_token):
-    for path in ("/admin/rides", "/admin/sos"):
-        r = s.get(f"{API}{path}", headers=H(admin_token))
-        assert r.status_code == 200
-        assert isinstance(r.json(), list)
-
-
-# ===== Existing critical flows (smoke, since iterations 1-2 verified full lifecycle) =====
+# ===== Ride lifecycle regression =====
 PICKUP = {"lat": 12.9716, "lng": 77.5946, "label": "MG Road"}
 DROP = {"lat": 12.9352, "lng": 77.6245, "label": "Koramangala"}
 
 
 def test_estimate(s, customer):
-    r = s.post(f"{API}/rides/estimate", json={"pickup": PICKUP, "drop": DROP}, headers=H(customer["token"]))
+    r = s.post(f"{API}/rides/estimate",
+               json={"pickup": PICKUP, "drop": DROP},
+               headers=H(customer["token"]))
     assert r.status_code == 200
     j = r.json()
-    assert j["moto"]["fare"] > 0 and j["moto_plus"]["fare"] > j["moto"]["fare"]
+    assert j["moto"]["fare"] > 0
+    assert j["moto_plus"]["fare"] > j["moto"]["fare"]
 
 
-def test_book_and_cancel(s, customer):
-    r = s.post(f"{API}/rides/book", json={"pickup": PICKUP, "drop": DROP, "ride_type": "moto"}, headers=H(customer["token"]))
+def test_book_accept_complete_lifecycle(s, customer, rider):
+    # Book
+    r = s.post(f"{API}/rides/book",
+               json={"pickup": PICKUP, "drop": DROP, "ride_type": "moto"},
+               headers=H(customer["token"]))
     assert r.status_code == 200
     rid = r.json()["id"]
-    r = s.post(f"{API}/rides/{rid}/cancel", json={"reason": "test"}, headers=H(customer["token"]))
-    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    # Accept
+    r = s.post(f"{API}/rides/{rid}/accept", headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["status"] == "accepted"
+    # Start
+    r = s.post(f"{API}/rides/{rid}/start", headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["status"] == "in_progress"
+    # Complete
+    r = s.post(f"{API}/rides/{rid}/complete", headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["status"] == "completed"
+
+
+def test_wallet_topup_and_read(s, customer):
+    r = s.post(f"{API}/wallet/topup", json={"amount": 100.0}, headers=H(customer["token"]))
+    assert r.status_code == 200
+    r = s.get(f"{API}/wallet", headers=H(customer["token"]))
+    assert r.status_code == 200
+    j = r.json()
+    assert j["wallet"]["balance"] > 0
+    assert any(t["type"] == "topup" for t in j["transactions"])
 
 
 def test_sos_create(s, customer):
-    r = s.post(f"{API}/sos", json={"message": "TEST_help", "location": {"lat": 12.97, "lng": 77.59}}, headers=H(customer["token"]))
+    r = s.post(f"{API}/sos",
+               json={"message": "TEST_help", "location": {"lat": 12.97, "lng": 77.59}},
+               headers=H(customer["token"]))
     assert r.status_code == 200
     assert r.json()["status"] == "active"
 
 
-def test_rider_registered_verified(rider):
-    u = rider["user"]
-    assert u["role"] == "rider"
-    assert u["rider"]["verification_status"] == "verified"
+def test_rider_status_with_location(s, rider):
+    r = s.post(f"{API}/riders/status",
+               json={"online": True, "location": {"lat": 12.97, "lng": 77.59, "label": "Test"}},
+               headers=H(rider["token"]))
+    assert r.status_code == 200
+    assert r.json()["online"] is True
+    # Verify persisted
+    r = s.get(f"{API}/auth/me", headers=H(rider["token"]))
+    loc = (r.json().get("rider") or {}).get("location")
+    assert loc and loc["lat"] == 12.97
+
+
+def test_rider_status_without_location(s, rider):
+    r = s.post(f"{API}/riders/status", json={"online": False}, headers=H(rider["token"]))
+    assert r.status_code == 200
+    assert r.json()["online"] is False

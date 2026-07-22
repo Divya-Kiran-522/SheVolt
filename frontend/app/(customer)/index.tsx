@@ -8,6 +8,7 @@ import MockMap from '@/src/components/RealMap';
 import { useAuth } from '@/src/context/AuthContext';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
+import { useDeviceLocation } from '@/src/hooks/useDeviceLocation';
 
 const QUICK = [
   { icon: 'home' as const, label: 'Home', addr: '221B Baker Street' },
@@ -19,6 +20,7 @@ export default function CustomerHome() {
   const { user } = useAuth();
   const router = useRouter();
   const [active, setActive] = useState<any>(null);
+  const { coords, loading: locLoading } = useDeviceLocation();
 
   const load = async () => {
     try { const r = await api('/rides/active'); setActive(r); } catch {}
@@ -28,7 +30,12 @@ export default function CustomerHome() {
   return (
     <View style={styles.container} testID="customer-home">
       <View style={styles.mapWrap}>
-        <MockMap pins={[{ top: '35%', left: '30%', icon: 'flag' }, { top: '60%', left: '65%', icon: 'location', color: colors.brandSecondary }]} showRoute />
+        <MockMap
+          pickup={coords || undefined}
+          currentLocation={coords || undefined}
+          pins={[{ top: '35%', left: '30%', icon: 'flag' }, { top: '60%', left: '65%', icon: 'location', color: colors.brandSecondary }]}
+          showRoute
+        />
       </View>
 
       <SafeAreaView style={styles.headerAbs} edges={['top']} pointerEvents="box-none">
@@ -58,10 +65,10 @@ export default function CustomerHome() {
           </Pressable>
         ) : (
           <>
-            <Pressable style={styles.searchBar} onPress={() => router.push('/book')} testID="where-to-btn">
+            <Pressable style={styles.searchBar} onPress={() => router.push({ pathname: '/book', params: coords ? { plat: String(coords.lat), plng: String(coords.lng), plabel: coords.label || 'Current Location' } : {} })} testID="where-to-btn">
               <Ionicons name="search" size={20} color={colors.brandPrimary} />
               <Text style={styles.searchText}>Where to?</Text>
-              <View style={styles.nowPill}><Text style={styles.nowPillText}>Now</Text></View>
+              <View style={styles.nowPill}><Text style={styles.nowPillText}>{locLoading ? '…' : 'Now'}</Text></View>
             </Pressable>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
               {QUICK.map((q, i) => (
@@ -76,11 +83,11 @@ export default function CustomerHome() {
             </ScrollView>
 
             <View style={styles.actionsRow}>
-              <Pressable style={styles.action} onPress={() => router.push('/book')} testID="book-now-btn">
+              <Pressable style={styles.action} onPress={() => router.push({ pathname: '/book', params: coords ? { plat: String(coords.lat), plng: String(coords.lng), plabel: coords.label || 'Current Location' } : {} })} testID="book-now-btn">
                 <Ionicons name="flash" size={20} color="#fff" />
                 <Text style={styles.actionText}>Book Now</Text>
               </Pressable>
-              <Pressable style={[styles.action, { backgroundColor: colors.surfaceSecondary }]} onPress={() => router.push({ pathname: '/book', params: { schedule: '1' } })} testID="schedule-btn">
+              <Pressable style={[styles.action, { backgroundColor: colors.surfaceSecondary }]} onPress={() => router.push({ pathname: '/book', params: { schedule: '1', ...(coords ? { plat: String(coords.lat), plng: String(coords.lng), plabel: coords.label || 'Current Location' } : {}) } })} testID="schedule-btn">
                 <Ionicons name="calendar" size={20} color={colors.brandPrimary} />
                 <Text style={[styles.actionText, { color: colors.brandPrimary }]}>Schedule</Text>
               </Pressable>

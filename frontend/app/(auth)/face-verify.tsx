@@ -10,8 +10,20 @@ import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
 import { showToast } from '@/src/components/Toast';
 
-// Fallback selfie for web preview (no camera) — a tiny stub so backend LLM call is skipped and mock verifier kicks in (post-strip length must be < 200).
-const WEB_FALLBACK_SELFIE = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+// On web there is no camera. To keep the demo honest (backend now REJECTS non-female / unreadable images),
+// we fetch a real portrait photo and convert it to base64 so the GPT-4o vision path runs on a real image.
+const WEB_DEMO_SELFIE_URL = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=60';
+
+async function fetchAsBase64(url: string): Promise<string> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(new Error('Could not read demo image'));
+    r.readAsDataURL(blob);
+  });
+}
 
 type Phase = 'idle' | 'scanning' | 'verified' | 'failed';
 
@@ -64,19 +76,19 @@ export default function FaceVerify() {
     setLoading(true);
     setPhase('scanning');
     try {
-      const bodyBase: any = { phone, otp, name, email: email || null, role, selfie_base64: b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}` };
+      const dataUrl = b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`;
       if (role === 'rider') {
-        // Rider flow: verify face first via a lightweight register attempt but with docs deferred.
-        // We store the selfie and jump to doc step; the /auth/register call happens after docs.
-        setSelfie(b64);
-        setVerifyMeta({ verified: true, gender: 'female' }); // rider face check happens server-side at final register
+        // Rider: preflight AI verification now, then continue to docs upload.
+        const verdict = await api('/verify/face', { method: 'POST', body: JSON.stringify({ selfie_base64: dataUrl }) });
+        setSelfie(dataUrl);
+        setVerifyMeta(verdict);
         setPhase('verified');
         setLoading(false);
         return;
       }
       const res = await api('/auth/register', {
         method: 'POST',
-        body: JSON.stringify(bodyBase),
+        body: JSON.stringify({ phone, otp, name, email: email || null, role, selfie_base64: dataUrl }),
       });
       setVerifyMeta(res.user?.face_verification);
       await login(res.token, res.user);
@@ -96,17 +108,25 @@ export default function FaceVerify() {
   };
 
   const startScan = async () => {
-    const ok = await requestCam();
-    if (!ok) return;
-
-    // Web / camera missing → use fallback selfie
-    if (Platform.OS === 'web' || !cameraRef.current) {
-      await runVerification(WEB_FALLBACK_SELFIE);
+    // Web preview / no camera → fetch a real portrait photo and send it to the real AI verifier.
+    if (Platform.OS === 'web' || !permission?.granted) {
+      if (Platform.OS !== 'web') {
+        const ok = await requestCam();
+        if (!ok) return;
+      }
+      setPhase('scanning');
+      try {
+        const dataUrl = await fetchAsBase64(WEB_DEMO_SELFIE_URL);
+        await runVerification(dataUrl);
+      } catch (e: any) {
+        setFailReason(e.message || 'Could not fetch demo image');
+        setPhase('failed');
+      }
       return;
     }
     setPhase('scanning');
     try {
-      const photo = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true });
+      const photo = await cameraRef.current!.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true });
       if (!photo?.base64) throw new Error('Could not capture selfie');
       await runVerification(photo.base64);
     } catch (e: any) {
@@ -120,7 +140,7 @@ export default function FaceVerify() {
       // Customer already logged in when register succeeded
       return;
     }
-    router.push({ pathname: '/(auth)/rider-docs', params: { role, phone, otp, name, email, selfie: selfie || WEB_FALLBACK_SELFIE } });
+    router.push({ pathname: '/(auth)/rider-docs', params: { role, phone, otp, name, email, selfie: selfie || '' } });
   };
 
   const translateY = scanY.interpolate({ inputRange: [0, 1], outputRange: [-100, 100] });
