@@ -1,0 +1,38 @@
+{
+  "summary": "Retested the RootNavigator fix in /app/frontend/app/_layout.tsx (whitelisted 'book' and 'ride' as shared top-level routes). Ran the full mobile-first Playwright suite end-to-end on the public Expo web preview. ALL previously blocked flows now work: (1) customer taps 'Where to?' and lands on /book (book-screen mounts), (2) selecting a suggestion (Cyber Hub) shows Moto and Moto Plus fare cards and Confirm ₹230 books the ride and navigates to /ride/<id>, (3) /ride/[id] renders the searching state with Share Trip + Cancel actions and the SOS button which opens the Hold-to-Alert modal with sos-hold-btn, (4) rider registration → Go Online → auto-shown request modal after 4.5s → Accept → routed to same /ride/<id> (no guard bounce) → Start Trip → Complete Trip all worked, (5) same customer re-logs in, deep-links to /ride/<id> and the rate-modal appears with 5 stars, comment box, and Submit — rating submits with 200 OK. Navigation guard bug from iteration 1 is FULLY RESOLVED. One minor warning surfaced: after submitRating() the code calls router.back() which prints a dev-only 'GO_BACK not handled' warning when the ride screen was reached via deep-link (no back stack) — the API call still succeeds, but UX would be smoother with router.replace('/(customer)') as fallback. Also noted several React Native web deprecation warnings (shadow* props, props.pointerEvents) — non-blocking.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "app/ride/[id].tsx submitRating", "issue": "After rating submission, router.back() throws dev warning 'GO_BACK not handled' when /ride/[id] was reached via deep link. Consider router.replace('/(customer)') or role-aware fallback. Reference: /app/frontend/app/ride/[id].tsx:81", "testID": "submit-rating-btn", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Multiple StyleSheet definitions still use shadowColor/shadowOpacity/shadowRadius/shadowOffset (deprecated on RN Web >=0.76). Migrate to `boxShadow`. Occurrences in /app/frontend/app/book.tsx, /app/frontend/app/ride/[id].tsx, /app/frontend/app/(customer)/index.tsx, /app/frontend/app/(rider)/index.tsx headerBtn/sheet styles."},
+      {"component": "props.pointerEvents", "issue": "pointerEvents used as a prop (e.g. pointerEvents=\"box-none\" on SafeAreaView) is deprecated in RN Web; move to style.pointerEvents. Reference: book.tsx:70, ride/[id].tsx:106, (customer)/index.tsx:34, (rider)/index.tsx:70."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_herride_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL / LOW: In /app/frontend/app/ride/[id].tsx submitRating handler, replace router.back() with router.replace('/(customer)') so deep-linked rate flow does not emit GO_BACK warning.",
+    "OPTIONAL: Migrate shadow* StyleSheet keys to boxShadow and move pointerEvents into style prop to silence RN Web deprecation warnings (no functional impact)."
+  ],
+  "critical_code_review_comments": [
+    "RootNavigator fix in _layout.tsx correctly whitelists ['book','ride'] and still enforces auth (redirects to /(auth)/welcome when unauthenticated). Effect deps include segments, so guard re-evaluates on every navigation. Looks clean."
+  ],
+  "updated_files": [
+    "/app/test_reports/iteration_2.json (new)"
+  ],
+  "success_rate": {"backend": "100% (from iteration 1, not re-run)", "frontend": "100% (all 5 target flows PASSED)"},
+  "seed_data_creation": "Fresh random 10-digit phones per run — TEST customer 'TEST Priya' and TEST rider 'TEST Anjali' created via /api/auth/register with mock face selfie and 3 mock rider docs. Universal OTP 123456.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Navigation guard bug in _layout.tsx is FIXED. Backend was 19/19 pytest in iteration 1 — no need to retest. Full customer→rider→customer happy path (book → search → accept → start → complete → rate) verified end-to-end via Playwright on public URL. TestIDs proven working: welcome-screen, role-customer-btn, role-rider-btn, phone-input, send-otp-btn, otp-input, verify-otp-btn, name-input, continue-btn, start-scan-btn, finish-verify-btn, submit-rider-btn, upload-<dl|rc|aadhaar>, customer-home, where-to-btn, book-now-btn, quick-<Home|Work|Mom's>, book-screen, destination-input, sugg-<label>, ride-opt-moto, ride-opt-moto_plus, confirm-book-btn, ride-detail, share-trip, cancel-ride, sos-btn, sos-modal, sos-hold-btn, rider-home, online-toggle, go-online-btn, accept-btn, reject-btn, rider-start-btn, rider-complete-btn, rate-modal, star-1..5, rate-comment, submit-rating-btn. Public URL uses EXPO_PUBLIC_BACKEND_URL (https://womenbike-taxi.preview.emergentagent.com). Note: face-verify takes ~3.2s scan animation before finish-verify-btn is enabled — use wait_for_selector for that testID.",
+  "rca_of_issue": "Not applicable — previous RCA (RootNavigator overriding /book and /ride/[id] with role-home) has been resolved by whitelisting 'book' and 'ride' in the shared set at /app/frontend/app/_layout.tsx:29. Verified by Playwright: after tapping where-to-btn URL becomes /book with book-screen mounted; after confirm URL becomes /ride/<id> with ride-detail mounted; rider Accept navigates to same /ride/<id> without being bounced to /(rider). All 5 target flows in the review request now pass."
+}

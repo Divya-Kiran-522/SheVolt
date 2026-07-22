@@ -20,12 +20,20 @@ function RootNavigator() {
 
   useEffect(() => {
     if (loading) return;
-    const inAuth = segments[0] === '(auth)' || segments[0] === undefined;
-    const inCustomer = segments[0] === '(customer)';
-    const inRider = segments[0] === '(rider)';
-    const isAdmin = segments[0] === 'admin';
+    const seg0 = segments[0] as string | undefined;
+    const inAuth = seg0 === '(auth)' || seg0 === undefined;
+    const inCustomer = seg0 === '(customer)';
+    const inRider = seg0 === '(rider)';
+    const isAdmin = seg0 === 'admin';
+    // Top-level routes accessible to any authenticated user regardless of role
+    const shared = new Set(['book', 'ride']);
 
-    if (isAdmin) return; // admin route accessible without auth for demo
+    if (isAdmin) return;
+    if (seg0 && shared.has(seg0)) {
+      // Only allow if user is authenticated
+      if (!user) router.replace('/(auth)/welcome');
+      return;
+    }
 
     if (!user) {
       if (!inAuth) router.replace('/(auth)/welcome');
