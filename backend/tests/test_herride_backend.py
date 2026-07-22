@@ -212,6 +212,40 @@ def test_preflight_face_empty_rejected(s):
     assert r.status_code == 400
 
 
+# ===== P0 RELIABILITY: JSON parse fix — 10× female, 5× male =====
+def test_reliability_female_10_times(s, female_selfie):
+    """All 10 calls MUST return 200 verified=true female. Previously ~5-10% flake."""
+    failures = []
+    for i in range(10):
+        r = s.post(f"{API}/verify/face", json={"selfie_base64": female_selfie})
+        try:
+            body = r.json()
+        except Exception:
+            body = {"raw": r.text}
+        if r.status_code != 200 or not body.get("verified") or body.get("gender") != "female":
+            failures.append({"i": i, "status": r.status_code, "body": body})
+    assert not failures, f"female preflight not deterministic across 10 runs: {failures}"
+
+
+def test_reliability_male_5_times(s, male_selfie):
+    """All 5 calls MUST return 400 (women-only). Gender may be male or unknown."""
+    failures = []
+    for i in range(5):
+        r = s.post(f"{API}/verify/face", json={"selfie_base64": male_selfie})
+        try:
+            body = r.json()
+        except Exception:
+            body = {"raw": r.text}
+        detail = (body.get("detail") or {}) if isinstance(body, dict) else {}
+        vr = detail.get("verify_result") or {}
+        if r.status_code != 400 or detail.get("code") != "face_verification_failed":
+            failures.append({"i": i, "status": r.status_code, "body": body})
+        # Also record gender labelling for reporting (not a hard fail)
+        if vr.get("gender") not in ("male", "unknown"):
+            failures.append({"i": i, "unexpected_gender": vr.get("gender"), "body": body})
+    assert not failures, f"male preflight not deterministic across 5 runs: {failures}"
+
+
 # ===== Admin =====
 def test_admin_login_success(s):
     r = s.post(f"{API}/admin/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})

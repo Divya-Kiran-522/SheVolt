@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 5 verified the P0 reliability fix for services/face_verify.py JSON parsing flakiness. All 25 pytest cases pass deterministically on the public URL (56s). The two new reliability tests (test_reliability_female_10_times and test_reliability_male_5_times) both PASSED on the first attempt, meaning 10 consecutive POST /api/verify/face calls with the reference female Unsplash image returned HTTP 200 verified=true gender='female' and 5 consecutive calls with the reference male image returned HTTP 400 code='face_verification_failed' with gender in ('male','unknown'). A second focused re-run of the reliability tests + tiny-stub guard test also passed (3/3). All regression tests are green: /api/auth/register (customer+rider with female image), /api/rides/estimate, /api/rides/{book,accept,start,complete}, /api/wallet, /api/sos, /api/riders/status (with & without optional location), /api/admin/login, /api/admin/stats, /api/admin/users auth guard. The tiny stub selfie ('data:image/jpeg;base64,'+'A'*100) still correctly returns 400 via the guard branch (before any LLM call). Fix in face_verify.py looks solid: tighter system prompt ('MUST reply with a single valid JSON object and nothing else'), robust _parse_verdict() helper that strips ```json ``` fences and tries both direct parse and regex-extraction, and a one-shot retry with an explicit hint when the first response can't be parsed. No further backend action needed for this iteration.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_herride_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "services/face_verify.py _parse_verdict() is well-designed: (a) strips ```json ...``` fences, (b) tries the stripped text as-is first, (c) falls back to regex-extracted {...} substring, (d) any parse failure returns None so the caller can retry.",
+    "The one-shot retry uses a distinct session_id ('-retry' suffix) and an explicit prompt hint ('Return ONLY a raw JSON object. Do not include any prose or code fences.') — good defensive design.",
+    "System prompt is now explicit: 'MUST reply with a single valid JSON object and nothing else — no markdown, no code fences, no commentary.' plus enumerates the exact keys — this dramatically reduces the chance of getting non-JSON responses in the first place.",
+    "Fail-closed security posture preserved: MIN_IMAGE_B64=2000 guard, women-only rule enforced server-side regardless of the model's own boolean, and only after a successful retry parse does the verdict proceed to gender/liveness/confidence checks.",
+    "Test coverage is comprehensive: 10× female preflight + 5× male preflight + tiny stub + empty selfie + full register flow for both customer and rider + all regression paths."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_herride_backend.py (added test_reliability_female_10_times and test_reliability_male_5_times for the P0 reliability fix)",
+    "/app/test_reports/iteration_5.json (new)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated: 25/25 passing)"
+  ],
+  "success_rate": {
+    "backend": "100% (25/25 pytest) on first run + a focused re-run of the reliability trio (3/3). No flakes observed across 20 female + 10 male preflight calls total.",
+    "frontend": "not tested (backend-only scope per review request)"
+  },
+  "seed_data_creation": "Same as previous iterations: fixtures create TEST_Priya (customer) and TEST_Anjali (rider) with random +9199999xxxxx phones and the fetched female Unsplash portrait via /api/auth/register. Admin user is seeded by backend startup hook.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend P0 reliability fix in /app/backend/services/face_verify.py is verified. 25/25 pytest pass deterministically. If a future regression appears, re-run: `EXPO_PUBLIC_BACKEND_URL=https://womenbike-taxi.preview.emergentagent.com pytest /app/backend/tests/test_herride_backend.py -v`. The two most sensitive tests to LLM flakiness are test_reliability_female_10_times (10 calls) and test_reliability_male_5_times (5 calls); they take ~10-20s each because they hit GPT-4o vision 10+5 times. Public URL: https://womenbike-taxi.preview.emergentagent.com. Admin: admin@herride.app / X*g0pT3vyx@HiEutaYlU. Mock OTP=123456. Female portrait: https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=60. Male portrait: https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&q=60.",
+  "rca_of_issue": "N/A — the P0 flaky-JSON-parsing bug from iteration 4 is FIXED. Root cause (from iter 4 RCA): fragile `re.search(r'\\{.*\\}', text)` + unretried json.loads raised 'Expecting value: line 1 column 1 (char 0)' whenever GPT-4o returned an empty or markdown-wrapped response. Applied fix in services/face_verify.py: (1) tighter system prompt demanding raw JSON only, (2) new _parse_verdict() that strips ```json ``` fences and tries both direct parse and regex-extraction, (3) one-shot retry with '-retry' session id and an explicit reminder. Verified across 20 real female calls + 10 real male calls with zero parse failures."
+}

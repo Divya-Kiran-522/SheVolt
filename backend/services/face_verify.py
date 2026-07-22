@@ -28,10 +28,32 @@ SYSTEM_PROMPT = (
     "verified boolean (true ONLY if the person is unambiguously female AND liveness >= 0.6 "
     "AND a real human face is clearly visible). If uncertain, set verified=false and set "
     "gender to \"unknown\". Never approve on the basis of clothing, hair length, or name. "
-    "Respond with ONLY a JSON object with keys: verified (bool), gender "
-    "(\"female\" | \"male\" | \"unknown\"), liveness_score (float 0-1), "
-    "confidence (float 0-1), reason (short string)."
+    "You MUST reply with a single valid JSON object and nothing else — no markdown, "
+    "no code fences, no commentary. The JSON MUST have exactly these keys: "
+    "verified (bool), gender (\"female\" | \"male\" | \"unknown\"), "
+    "liveness_score (float 0-1), confidence (float 0-1), reason (short string)."
 )
+
+
+def _parse_verdict(text: str) -> Dict[str, Any] | None:
+    """Best-effort JSON extraction. Returns None if we can't recover anything usable."""
+    if not text:
+        return None
+    stripped = text.strip()
+    # Strip markdown code fences if the model returned ```json ... ```
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", stripped, flags=re.S).strip()
+    # Try direct parse first
+    for candidate in (stripped, re.search(r"\{.*\}", stripped, flags=re.S).group(0) if re.search(r"\{.*\}", stripped, flags=re.S) else ""):
+        if not candidate:
+            continue
+        try:
+            data = json.loads(candidate)
+            if isinstance(data, dict):
+                return data
+        except (json.JSONDecodeError, TypeError):
+            continue
+    return None
 
 
 def _strip_data_url(b64: str) -> str:
@@ -53,6 +75,24 @@ def _fail(reason: str, provider: str = "guard") -> Dict[str, Any]:
     }
 
 
+async def _call_model(api_key: str, session_id: str, b64: str, extra_hint: str = "") -> Dict[str, Any] | None:
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=session_id,
+        system_message=SYSTEM_PROMPT,
+    ).with_model("openai", "gpt-4o")
+    prompt = "Analyze this selfie and respond with the required JSON only."
+    if extra_hint:
+        prompt = f"{prompt} {extra_hint}"
+    msg = UserMessage(
+        text=prompt,
+        file_contents=[ImageContent(image_base64=b64)],
+    )
+    resp = await chat.send_message(msg)
+    text = resp if isinstance(resp, str) else str(resp)
+    return _parse_verdict(text)
+
+
 async def verify_selfie(image_base64: str, session_id: str) -> Dict[str, Any]:
     api_key = os.environ.get('EMERGENT_LLM_KEY')
     b64 = _strip_data_url(image_base64 or '')
@@ -62,53 +102,52 @@ async def verify_selfie(image_base64: str, session_id: str) -> Dict[str, Any]:
     if len(b64) < MIN_IMAGE_B64:
         return _fail("Selfie is missing or unreadable. Please retake a clear photo of your face.")
 
+    data = None
     try:
-        chat = LlmChat(
-            api_key=api_key,
-            session_id=session_id,
-            system_message=SYSTEM_PROMPT,
-        ).with_model("openai", "gpt-4o")
-        msg = UserMessage(
-            text="Analyze this selfie and respond with the required JSON only.",
-            file_contents=[ImageContent(image_base64=b64)],
-        )
-        resp = await chat.send_message(msg)
-        text = resp if isinstance(resp, str) else str(resp)
-        match = re.search(r"\{.*\}", text, flags=re.S)
-        raw = match.group(0) if match else text
-        data = json.loads(raw)
-
-        gender = str(data.get("gender", "unknown")).lower()
-        liveness = float(data.get("liveness_score", 0))
-        confidence = float(data.get("confidence", 0))
-        model_verified = bool(data.get("verified"))
-        reason = str(data.get("reason", ""))
-
-        # Enforce the women-only rule server-side regardless of the model's own boolean.
-        verified = (
-            model_verified
-            and gender == "female"
-            and liveness >= MIN_LIVENESS
-            and confidence >= MIN_CONFIDENCE
-        )
-        if not verified and not reason:
-            if gender == "male":
-                reason = "HerRide is a women-only platform. Male profiles are not allowed."
-            elif gender == "unknown":
-                reason = "We couldn't confidently detect a female face. Please retake the selfie in good light."
-            elif liveness < MIN_LIVENESS:
-                reason = "Liveness check failed. Please avoid photos of a screen, mask, or drawing."
-            else:
-                reason = "Verification failed. Please try again."
-
-        return {
-            "verified": verified,
-            "gender": gender,
-            "liveness_score": liveness,
-            "confidence": confidence,
-            "reason": reason,
-            "provider": "openai/gpt-4o",
-        }
+        data = await _call_model(api_key, session_id, b64)
+        if data is None:
+            # Retry once with an explicit reminder to emit JSON only
+            data = await _call_model(
+                api_key,
+                f"{session_id}-retry",
+                b64,
+                extra_hint="Return ONLY a raw JSON object. Do not include any prose or code fences.",
+            )
+        if data is None:
+            log.error("face verification produced no parseable JSON after retry")
+            return _fail("Face verification service returned an invalid response. Please retry.", provider="openai/gpt-4o")
     except Exception as e:
         log.exception("face verification failed")
         return _fail(f"Verification service error: {e}", provider="openai/gpt-4o")
+
+    gender = str(data.get("gender", "unknown")).lower()
+    liveness = float(data.get("liveness_score", 0) or 0)
+    confidence = float(data.get("confidence", 0) or 0)
+    model_verified = bool(data.get("verified"))
+    reason = str(data.get("reason", "") or "")
+
+    # Enforce the women-only rule server-side regardless of the model's own boolean.
+    verified = (
+        model_verified
+        and gender == "female"
+        and liveness >= MIN_LIVENESS
+        and confidence >= MIN_CONFIDENCE
+    )
+    if not verified and not reason:
+        if gender == "male":
+            reason = "HerRide is a women-only platform. Male profiles are not allowed."
+        elif gender == "unknown":
+            reason = "We couldn't confidently detect a female face. Please retake the selfie in good light."
+        elif liveness < MIN_LIVENESS:
+            reason = "Liveness check failed. Please avoid photos of a screen, mask, or drawing."
+        else:
+            reason = "Verification failed. Please try again."
+
+    return {
+        "verified": verified,
+        "gender": gender,
+        "liveness_score": liveness,
+        "confidence": confidence,
+        "reason": reason,
+        "provider": "openai/gpt-4o",
+    }
