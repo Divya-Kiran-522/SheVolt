@@ -1,0 +1,134 @@
+{
+  "app_name": "HerRide",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A highly readable, safety-first ride-hailing app with generous touch targets and a commanding, premium burgundy brand palette.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#1A1718",
+    "surfaceSecondary": "#F5F2F3",
+    "onSurfaceSecondary": "#524C4E",
+    "surfaceTertiary": "#EAE5E7",
+    "onSurfaceTertiary": "#787274",
+    "surfaceInverse": "#262223",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#900030",
+    "brandPrimary": "#900030",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#C72E5A",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#F2D8E1",
+    "onBrandTertiary": "#900030",
+    "success": "#0B6645",
+    "onSuccess": "#FFFFFF",
+    "warning": "#B56D00",
+    "onWarning": "#FFFFFF",
+    "error": "#D32F2F",
+    "onError": "#FFFFFF",
+    "border": "#E3DEE0",
+    "borderStrong": "#C2B8BC",
+    "divider": "#EAE5E7"
+  },
+  "typography": {
+    "displayFontFamily": "Plus Jakarta Sans",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": { "sm": 12, "base": 14, "lg": 16, "xl": 20, "2xl": 24 }
+  },
+  "spacing": { 
+    "rule": "Generous vertical rhythm. Use md/lg for internal padding, xl/2xl for section spacing. Ensure 44pt minimum height for touch targets. For map overlays, respect the safe area deeply.", 
+    "xs": 4, 
+    "sm": 8, 
+    "md": 12, 
+    "lg": 16, 
+    "xl": 24, 
+    "2xl": 32, 
+    "3xl": 48 
+  },
+  "radius_tokens": { "sm": 6, "md": 12, "lg": 20, "pill": 999 },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": ["Bottom sheet headers and drag handles", "Map overlays (back buttons, SOS floating button, filters)", "Tab bar over map content"],
+    "dont's": ["Forms", "Data dense history lists", "Wallet transaction rows", "Body content"]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Role Selection & Onboarding",
+      "purpose": "First entry point. Users choose Customer or Rider role with full-bleed imagery.",
+      "states": { "loading": "...", "empty": "...", "error": "..." },
+      "layout": "Full-screen hero image (women riding scooter). STRICT: MUST use 1-stop vertical gradient scrim (transparent to surfaceInverse at 70% opacity) from bottom up. Role selection buttons layered safely in the bottom 30% on top of the scrim."
+    },
+    {
+      "name": "Registration & Face Verification",
+      "purpose": "AI Liveness scan to enforce women-only user base.",
+      "states": { "loading": "Face scanning animation...", "empty": "Scan placeholder", "error": "Verification failed, face not recognized as female." },
+      "layout": "Camera/Scan placeholder taking upper half of screen, overlaid with scan reticle. Bottom half has instructions and large 'Start Verification' CTA. Use brandTertiary background for the non-camera areas."
+    },
+    {
+      "name": "Customer Home (Book Ride)",
+      "purpose": "Primary booking interface with Map and Bottom Sheet for selecting destinations and reviewing fares.",
+      "states": { "loading": "Map loading skeleton...", "empty": "Choose destination", "error": "Location services disabled" },
+      "layout": "Full-screen map. Floating top search bar or 'Where to?' with glassmorphism. @gorhom/bottom-sheet starting at 25% height showing quick destinations. Expands to 50% for ride type selection (Moto, Moto Plus) and fare estimation. Primary 'Book Moto' CTA sticky inside bottom sheet."
+    },
+    {
+      "name": "Customer Active Ride & SOS",
+      "purpose": "Live tracking of the ride with immediate access to SOS features.",
+      "states": { "loading": "Finding rider...", "empty": "...", "error": "..." },
+      "layout": "Map in background. Bottom sheet displays Rider info (Avatar, Rating, Bike Model, OTP). A prominent red 'SOS' button floating above the bottom sheet on the right side of the map. When tapped, triggers 'Hold to Alert' state."
+    },
+    {
+      "name": "Rider Home (Drive)",
+      "purpose": "Rider dashboard to toggle online status and view incoming ride requests.",
+      "states": { "loading": "Fetching location...", "empty": "You are offline", "error": "..." },
+      "layout": "Full-screen map in a darker or muted style. Prominent Online/Offline toggle pill at top center. When a request comes in, a bottom sheet slides up with Customer details, Pickup ETA, Estimated Earnings, and Accept/Reject buttons (Accept is brandPrimary, Reject is surfaceSecondary)."
+    },
+    {
+      "name": "Wallet & History",
+      "purpose": "Manage payments, view ride history, or track earnings.",
+      "states": { "loading": "Loading transactions...", "empty": "No rides yet", "error": "Failed to load wallet" },
+      "layout": "Header card showing current balance (brand background or gradient). Below, a segmented control switching between 'History' and 'Payments'. List view of past rides with Moto icon, date, and price."
+    }
+  ],
+  "images": {
+    "onboarding_hero": {
+      "url": "https://images.unsplash.com/photo-1621503237436-5e1ec872ab03?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzJ8MHwxfHNlYXJjaHwyfHx3b21lbiUyMHJpZGluZyUyMHNjb290ZXIlMjBjaXR5fGVufDB8fHx8MTc4NDcwMjU5NHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Woman riding scooter in the city"
+    },
+    "face_verification": {
+      "url": "https://images.pexels.com/photos/8090132/pexels-photo-8090132.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Face verification scan"
+    },
+    "rider_dashboard_bg": {
+      "url": "https://images.pexels.com/photos/27141316/pexels-photo-27141316.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "dark": "https://images.pexels.com/photos/27141316/pexels-photo-27141316.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Abstract digital data for rider dashboard header"
+    },
+    "map_placeholder": {
+      "url": "https://images.unsplash.com/photo-1619468129361-605ebea04b44?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwxfHxtYXAlMjBuYXZpZ2F0aW9uJTIwcGlufGVufDB8fHx8MTc4NDcwMjYwMnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Map with a red pin"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Build the app as a single Expo project where the root navigator dynamically shifts to either the Customer or Rider flow after role selection.",
+    "Customer App Bottom Tabs (Max 4): Home (Map), My Rides, Wallet, Profile.",
+    "Rider App Bottom Tabs (Max 4): Home (Drive), Earnings, Wallet, Profile.",
+    "For the SOS button on the active ride map, implement a 'Hold to Trigger' interaction to prevent accidental presses. Use the 'error' color token prominently.",
+    "Heavily utilize @gorhom/bottom-sheet for the map interfaces to keep users anchored to their location context.",
+    "Mock face verification via an overlay reticle and a manual 'Verify' button. Ensure the layout communicates 'Women Only'.",
+    "Zero Tolerance: Stick strictly to the iOS-Native Clean personality. Do not fall back to generic pink cliches; use the provided deep burgundy (#900030) to evoke premium safety and empowerment.",
+    "Ensure all text overlaid on imagery (like the onboarding screen) has the mandatory vertical gradient scrim to guarantee WCAG contrast."
+  ]
+}
