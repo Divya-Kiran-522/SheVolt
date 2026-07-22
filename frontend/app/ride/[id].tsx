@@ -78,7 +78,8 @@ export default function RideDetail() {
       await api(`/rides/${id}/rate`, { method: 'POST', body: JSON.stringify({ stars, comment }) });
       showToast('Thanks for your feedback!', 'success');
       setShowRate(false);
-      router.back();
+      if (router.canGoBack()) router.back();
+      else router.replace('/(customer)');
     } catch (e: any) { showToast(e.message, 'error'); }
   };
 
