@@ -20,9 +20,19 @@ load_dotenv(ROOT_DIR / '.env')
 
 from services import otp_service, face_verify
 
-mongo_url = os.environ['MONGO_URL']
+
+def _env(key: str, default: Optional[str] = None, required: bool = False) -> str:
+    value = os.environ.get(key, default)
+    if required and not value:
+        raise RuntimeError(
+            f"Missing required environment variable '{key}'. "
+            f"Create a .env file or export {key} before running the backend."
+        )
+    return value or ""
+
+mongo_url = _env('MONGO_URL', 'mongodb://127.0.0.1:27017')
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[_env('DB_NAME', 'herride')]
 
 JWT_SECRET = os.environ.get('JWT_SECRET', 'herride-dev-secret-change-in-prod')
 JWT_ALG = 'HS256'

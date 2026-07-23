@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 MIN_IMAGE_B64 = 2000  # ~1.5KB of image bytes — a real 300x300 JPEG is easily above this.
 MIN_LIVENESS = 0.6
 MIN_CONFIDENCE = 0.5
+ALLOW_FAKE_FACE_VERIFICATION = os.environ.get('ALLOW_FAKE_FACE_VERIFICATION', 'false').strip().lower() in ('1', 'true', 'yes')
 
 SYSTEM_PROMPT = (
     "You are a strict identity verification AI for a women-only ride-hailing app. "
@@ -98,6 +99,15 @@ async def verify_selfie(image_base64: str, session_id: str) -> Dict[str, Any]:
     b64 = _strip_data_url(image_base64 or '')
 
     if not api_key:
+        if ALLOW_FAKE_FACE_VERIFICATION:
+            return {
+                "verified": True,
+                "gender": "female",
+                "liveness_score": 1.0,
+                "confidence": 1.0,
+                "provider": "mock",
+                "reason": "Dev bypass enabled because EMERGENT_LLM_KEY is not set.",
+            }
         return _fail("Face verification service is not configured. Please contact support.")
     if len(b64) < MIN_IMAGE_B64:
         return _fail("Selfie is missing or unreadable. Please retake a clear photo of your face.")

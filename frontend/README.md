@@ -13,8 +13,17 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 2. Start the app
 
    ```bash
+   EXPO_PUBLIC_BACKEND_URL=http://localhost:8000 npx expo start
+   ```
+
+   On Windows PowerShell:
+
+   ```powershell
+   $env:EXPO_PUBLIC_BACKEND_URL = 'http://localhost:8000'
    npx expo start
    ```
+
+   The frontend uses `EXPO_PUBLIC_BACKEND_URL` to talk to the backend API.
 
 In the output, you'll find options to open the app in a
 

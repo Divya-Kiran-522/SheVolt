@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+if (!process.env.EXPO_PUBLIC_BACKEND_URL) {
+  console.warn('EXPO_PUBLIC_BACKEND_URL is not set. Falling back to http://localhost:8000');
+}
 const API = `${BASE}/api`;
 
 const TOKEN_KEY = 'herride.token';
