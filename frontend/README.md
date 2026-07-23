@@ -10,50 +10,55 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Copy env placeholders and set keys
 
    ```bash
-   EXPO_PUBLIC_BACKEND_URL=http://localhost:8000 npx expo start
+   cp env.example .env
+   ```
+
+   Required:
+   - `EXPO_PUBLIC_BACKEND_URL`
+   - `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` — Maps SDK for Android + iOS
+
+3. Start the app
+
+   ```bash
+   npx expo start
    ```
 
    On Windows PowerShell:
 
    ```powershell
    $env:EXPO_PUBLIC_BACKEND_URL = 'http://localhost:8000'
+   $env:EXPO_PUBLIC_GOOGLE_MAPS_API_KEY = 'your-key'
    npx expo start
    ```
 
-   The frontend uses `EXPO_PUBLIC_BACKEND_URL` to talk to the backend API.
+## Google Maps + live location
 
-In the output, you'll find options to open the app in a
+HerRide uses **`react-native-maps`** with `PROVIDER_GOOGLE` and **`expo-location`** for real-time GPS.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Native keys are injected by `app.config.js` during prebuild / EAS:
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+| Platform | Where the key lands |
+|----------|---------------------|
+| Android | `AndroidManifest.xml` → `com.google.android.geo.API_KEY` (play-services-maps via `react-native-maps`) |
+| iOS | AppDelegate Google Maps SDK init (`ios.config.googleMapsApiKey`) |
 
 ```bash
-npm run reset-project
+# Inspect resolved config
+npx expo config --type public | grep -i google
+
+# Generate native projects (dev client / store builds)
+npx expo prebuild
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Live device location is provided by `src/hooks/useDeviceLocation.ts` (`watchPositionAsync`) and rendered on customer home, rider home, book, and active ride screens via `src/components/RealMap.tsx`.
+
+Google Maps tiles require a **development build** or store binary with the key above. Expo Go may fall back depending on store keys; use `npx expo run:android` / `run:ios` for full SDK verification.
 
 ## Learn more
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [Expo Map View (react-native-maps)](https://docs.expo.dev/versions/latest/sdk/map-view/)
+- [Expo Location](https://docs.expo.dev/versions/latest/sdk/location/)
+- [Expo documentation](https://docs.expo.dev/)

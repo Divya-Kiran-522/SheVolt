@@ -68,6 +68,15 @@
           "photosPermission": "Upload rider documents (Aadhaar, licence, RC) for verification",
           "cameraPermission": "Capture rider documents (Aadhaar, licence, RC) for verification"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow HerRide to use your location to show you on the map and book nearby rides.",
+          "locationAlwaysAndWhenInUsePermission": "Allow HerRide to use your location while online as a captain or during an active trip.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false
+        }
       ]
     ],
     "experiments": {

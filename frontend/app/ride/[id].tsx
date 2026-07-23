@@ -4,23 +4,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/RealMap';
+import RealMap from '@/src/components/RealMap';
 import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
 import { useAuth } from '@/src/context/AuthContext';
+import { useDeviceLocation } from '@/src/hooks/useDeviceLocation';
 
 const HOLD_MS = 1600;
-
-// Auto-simulate rider assignment for demo
-async function simulateProgress(rideId: string) {
-  await api(`/rides/${rideId}`).catch(() => {});
-}
 
 export default function RideDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const { coords } = useDeviceLocation({ auto: true, watch: true, distanceIntervalMeters: 10 });
   const [ride, setRide] = useState<any>(null);
   const [showSos, setShowSos] = useState(false);
   const [showRate, setShowRate] = useState(false);
@@ -95,14 +92,13 @@ export default function RideDetail() {
   return (
     <View style={styles.container} testID="ride-detail">
       <View style={styles.mapWrap}>
-        <MockMap
+        <RealMap
           pickup={ride.pickup ? { lat: ride.pickup.lat, lng: ride.pickup.lng } : undefined}
           drop={ride.drop ? { lat: ride.drop.lat, lng: ride.drop.lng } : undefined}
-          pins={[
-            { top: '30%', left: '35%', color: colors.success, icon: 'radio-button-on' },
-            { top: '60%', left: '60%', color: colors.brandPrimary, icon: 'location' },
-          ]}
+          currentLocation={coords || undefined}
           showRoute
+          followUser={['accepted', 'in_progress'].includes(ride.status)}
+          showMyLocationButton
         />
       </View>
 

@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/RealMap';
+import RealMap from '@/src/components/RealMap';
 import { useAuth } from '@/src/context/AuthContext';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
@@ -20,7 +20,7 @@ export default function CustomerHome() {
   const { user } = useAuth();
   const router = useRouter();
   const [active, setActive] = useState<any>(null);
-  const { coords, loading: locLoading } = useDeviceLocation();
+  const { coords, loading: locLoading } = useDeviceLocation({ auto: true, watch: true });
 
   const load = async () => {
     try { const r = await api('/rides/active'); setActive(r); } catch {}
@@ -30,11 +30,11 @@ export default function CustomerHome() {
   return (
     <View style={styles.container} testID="customer-home">
       <View style={styles.mapWrap}>
-        <MockMap
+        <RealMap
           pickup={coords || undefined}
           currentLocation={coords || undefined}
-          pins={[{ top: '35%', left: '30%', icon: 'flag' }, { top: '60%', left: '65%', icon: 'location', color: colors.brandSecondary }]}
-          showRoute
+          followUser
+          showMyLocationButton
         />
       </View>
 

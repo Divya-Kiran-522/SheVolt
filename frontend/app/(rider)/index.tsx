@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Modal, FlatList, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/RealMap';
+import RealMap from '@/src/components/RealMap';
 import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
@@ -18,8 +18,7 @@ export default function RiderHome() {
   const [showRequest, setShowRequest] = useState(false);
   const [current, setCurrent] = useState<any>(null);
   const [active, setActive] = useState<any>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const { coords } = useDeviceLocation();
+  const { coords } = useDeviceLocation({ auto: true, watch: true, distanceIntervalMeters: 12, timeIntervalMs: 3000 });
   const router = useRouter();
 
   const loadPending = async () => {
@@ -35,6 +34,25 @@ export default function RiderHome() {
     const t = setInterval(loadPending, 4000);
     return () => clearInterval(t);
   }, [online]);
+
+  // Push live GPS to backend while online (captain presence)
+  useEffect(() => {
+    if (!online || !coords) return;
+    const sync = async () => {
+      try {
+        await api('/riders/status', {
+          method: 'POST',
+          body: JSON.stringify({
+            online: true,
+            location: { lat: coords.lat, lng: coords.lng, label: coords.label },
+          }),
+        });
+      } catch {}
+    };
+    sync();
+    const t = setInterval(sync, 12000);
+    return () => clearInterval(t);
+  }, [online, coords?.lat, coords?.lng]);
 
   // Auto-show incoming request popup
   useEffect(() => {
@@ -68,10 +86,11 @@ export default function RiderHome() {
   return (
     <View style={styles.container} testID="rider-home">
       <View style={styles.mapWrap}>
-        <MockMap
+        <RealMap
           variant={online ? 'light' : 'dark'}
           currentLocation={coords || undefined}
-          pins={online ? [{ top: '40%', left: '30%', icon: 'person' }, { top: '55%', left: '65%', icon: 'person' }] : []}
+          followUser={online}
+          showMyLocationButton
         />
       </View>
 
