@@ -325,7 +325,16 @@ async def book_ride(req: BookReq, user = Depends(get_current_user)):
 async def pending_rides(user = Depends(get_current_user)):
     if user["role"] != "rider":
         raise HTTPException(status_code=403, detail="Riders only")
-    cursor = db.rides.find({"status": "searching"}, {"_id": 0}).sort("created_at", -1).limit(20)
+    # Only show pending requests to riders who are currently online.
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    if not (fresh and (fresh.get("rider") or {}).get("online")):
+        return []
+    # SECURITY: strip `otp` from the pending list — the OTP is a shared secret
+    # for the customer↔rider pickup handshake and must only be revealed AFTER acceptance.
+    cursor = db.rides.find(
+        {"status": "searching"},
+        {"_id": 0, "otp": 0},
+    ).sort("created_at", -1).limit(20)
     return await cursor.to_list(20)
 
 @api_router.get("/rides/active")
@@ -436,6 +445,9 @@ async def get_ride(ride_id: str, user = Depends(get_current_user)):
     ride = await db.rides.find_one({"id": ride_id}, {"_id": 0})
     if not ride:
         raise HTTPException(status_code=404, detail="Ride not found")
+    # Only involved parties see the pickup OTP; strip for everyone else.
+    if user["id"] not in (ride.get("customer_id"), ride.get("rider_id")):
+        ride.pop("otp", None)
     return ride
 
 

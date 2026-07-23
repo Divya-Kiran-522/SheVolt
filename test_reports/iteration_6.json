@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 6 verified the P0 user-reported bug fix: 'Driver App never receives ride requests' AND the 'realtime OTP' security tightening. Added 3 new pytest cases and ran the full suite against the public URL — 27/27 PASSED in ~38s. New tests: (1) test_pending_returns_empty_when_offline confirms an OFFLINE rider gets [] from /rides/pending regardless of DB state; (2) test_realtime_flow_pending_visible_and_no_otp is the end-to-end P0 flow — customer books, rider goes online, within 3s /rides/pending returns the new ride WITHOUT the `otp` field, unrelated rider2 also sees the searching ride in pending WITHOUT `otp`, rider accepts (200 + status='accepted'), customer's next GET /rides/{id} shows status='accepted' with rider_name populated and still sees own OTP, assigned rider's GET /rides/{id} DOES include the 4-digit OTP after accept, unrelated rider2's GET /rides/{id} does NOT include OTP (security). Full lifecycle continues to work: start → complete → rider wallet auto-credit > 0 with a positive-amount transaction, /rides/history contains ride, /rides/{id}/rate returns 200. All prior regression tests (send-otp/verify-otp, register with real GPT-4o face verify — male rejected 400, female accepted 200, tiny stub rejected, empty rejected, preflight endpoint, admin login/stats/users-auth-guard, estimate, book/accept/start/complete lifecycle, wallet topup, SOS, /riders/status with & without location, reliability 10x female + 5x male) still green. Frontend smoke: welcome screen renders correctly at mobile viewport 375x667 — HerRide branding, 'I'm a Rider', 'I'm a Captain', 'Admin Dashboard →' all visible. Only console noise: 'shadow* style props are deprecated. Use boxShadow' (react-native-web deprecation warning, non-blocking).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "react-native-web style props", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Non-blocking on web preview; caused by legacy StyleSheet entries using shadowColor/shadowOffset/shadowOpacity/shadowRadius. Reference: multiple screens under /app/frontend/app/**. Optional migration to `boxShadow` for web parity."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_herride_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional, non-blocking) Migrate legacy shadow* style props to `boxShadow` for react-native-web to silence deprecation warnings on web preview."
+  ],
+  "critical_code_review_comments": [
+    "server.py /rides/pending (lines 314-328): correctly (a) re-reads user['rider'].online from DB rather than trusting the JWT-derived cached user object, so a stale online=false JWT can't leak requests, and (b) uses a Mongo projection {'otp': 0} to strip the OTP at the DB layer — defense in depth.",
+    "server.py /rides/{ride_id} (lines 433-441): OTP is popped in-app when the caller is neither the customer nor the assigned rider — correct behaviour; verified by test_realtime_flow_pending_visible_and_no_otp with rider2 as third-party observer.",
+    "Booking still stores otp inside the ride document (line 301), which is correct — the secret is generated once and only revealed to the two involved parties after acceptance.",
+    "Frontend RiderRealtimeContext lifts polling out of the Drive tab and mounts an IncomingRequestModal in (rider)/_layout.tsx — right architectural fix; ensures the modal pops on any tab. Note: only exercised via backend contract in this iteration; a native/dev-build UI test is still recommended for cross-tab modal visibility.",
+    "Poll interval 2000ms is a reasonable trade-off for perceived realtime; long-term consider WebSockets/SSE to eliminate the constant HTTP overhead."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_herride_backend.py (added rider2 fixture + test_pending_returns_empty_when_offline + test_realtime_flow_pending_visible_and_no_otp)",
+    "/app/test_reports/iteration_6.json (new)",
+    "/app/test_reports/pytest/pytest_results.xml (regenerated: 27/27 passing)"
+  ],
+  "success_rate": {
+    "backend": "100% (27/27 pytest) in a single run, ~38s wall time on the public URL",
+    "frontend": "smoke only — welcome screen renders OK at mobile viewport; cross-tab IncomingRequestModal not exercised in this iteration"
+  },
+  "seed_data_creation": "Same demo users seeded via fixtures per module: TEST_Priya (customer), TEST_Anjali (rider), TEST_Neha (rider2). All three use the reference female Unsplash portrait and mock OTP 123456.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Public URL: https://womenbike-taxi.preview.emergentagent.com. Admin: admin@herride.app / X*g0pT3vyx@HiEutaYlU. Mock OTP=123456. Run all backend tests: `EXPO_PUBLIC_BACKEND_URL=https://womenbike-taxi.preview.emergentagent.com pytest /app/backend/tests/test_herride_backend.py -v`. P0 realtime coverage lives in test_realtime_flow_pending_visible_and_no_otp (uses time.sleep(3) between book and rider's next /pending). Face verification tests hit real GPT-4o (Emergent LLM key) so total suite time is ~38s. Female portrait: https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=60. Male portrait: https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&q=60.",
+  "rca_of_issue": "USER REPORT: 'Driver App fails to receive ride requests.' RCA (already applied and NOW VERIFIED green): (1) rider polling was scoped to the Drive tab only, so switching to Wallet/Earnings/Profile paused it — fixed by lifting polling into RiderRealtimeContext at (rider)/_layout.tsx; (2) 4s interval felt laggy — reduced to 2s (verified: /pending sees the new ride within 3s of booking, matching the tightened cadence); (3) `online` state could desync from server after refresh — context now re-syncs from user.rider.online each tick and via toggleOnline; (4) SECURITY: /rides/pending was returning the pickup OTP to every online rider — fixed at the projection layer ({'otp': 0}) AND /rides/{id} strips otp for non-parties — both verified by the new test which asserts absence of 'otp' key in the pending list and in rider2's /rides/{id} view, while asserting presence for the customer and the assigned rider post-accept; (5) modal was tab-scoped — fixed by mounting IncomingRequestModal globally in (rider)/_layout.tsx (backend contract verified; UI-thread cross-tab visibility recommended for native build test)."
+}

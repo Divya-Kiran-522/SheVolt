@@ -31,9 +31,9 @@ export default function RideDetail() {
   };
   useFocusEffect(useCallback(() => { load(); }, [id]));
 
-  // Poll for status changes
+  // Poll for status changes (customer sees rider assignment in real-time)
   useEffect(() => {
-    const t = setInterval(load, 3500);
+    const t = setInterval(load, 2000);
     return () => clearInterval(t);
   }, [id]);
 
