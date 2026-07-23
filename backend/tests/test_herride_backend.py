@@ -344,3 +344,132 @@ def test_rider_status_without_location(s, rider):
     r = s.post(f"{API}/riders/status", json={"online": False}, headers=H(rider["token"]))
     assert r.status_code == 200
     assert r.json()["online"] is False
+
+
+# ===== P0 REALTIME + OTP SECURITY =====
+import time as _time
+
+
+@pytest.fixture(scope="module")
+def rider2(s, female_selfie):
+    """Second independent rider used to verify unrelated riders cannot see the OTP."""
+    p = _phone()
+    s.post(f"{API}/auth/send-otp", json={"phone": p})
+    r = s.post(f"{API}/auth/register", json={
+        "phone": p, "otp": OTP, "name": "TEST_Neha", "role": "rider",
+        "selfie_base64": female_selfie,
+        "gov_id_base64": female_selfie, "license_base64": female_selfie,
+        "bike_doc_base64": female_selfie, "police_verified": True,
+    })
+    assert r.status_code == 200, r.text
+    return {**r.json(), "phone": p}
+
+
+def test_pending_returns_empty_when_offline(s, rider):
+    """Rider is OFFLINE -> /rides/pending MUST return []."""
+    # Ensure rider is offline on the server.
+    r = s.post(f"{API}/riders/status", json={"online": False}, headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["online"] is False
+    r = s.get(f"{API}/rides/pending", headers=H(rider["token"]))
+    assert r.status_code == 200
+    body = r.json()
+    assert body == [], f"expected [] for offline rider, got {body}"
+
+
+def test_realtime_flow_pending_visible_and_no_otp(s, customer, rider, rider2):
+    """P0: online rider sees the new ride within ~3s of booking;
+    OTP is NOT exposed in the pending list;
+    unrelated rider2 sees the ride in pending but never the OTP;
+    after accept, assigned rider sees OTP but rider2 does NOT."""
+    # Rider online
+    r = s.post(f"{API}/riders/status",
+               json={"online": True, "location": {"lat": 12.97, "lng": 77.59, "label": "MG Rd"}},
+               headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["online"] is True
+    # Rider2 also online (to prove unrelated riders can also see the searching list but never the OTP)
+    r = s.post(f"{API}/riders/status",
+               json={"online": True, "location": {"lat": 12.97, "lng": 77.59, "label": "MG Rd"}},
+               headers=H(rider2["token"]))
+    assert r.status_code == 200
+
+    # Customer books a ride
+    r = s.post(f"{API}/rides/book",
+               json={"pickup": PICKUP, "drop": DROP, "ride_type": "moto"},
+               headers=H(customer["token"]))
+    assert r.status_code == 200, r.text
+    ride = r.json()
+    ride_id = ride["id"]
+    assert ride["status"] == "searching"
+    assert "otp" in ride and len(str(ride["otp"])) == 4  # customer sees own OTP
+
+    # Within 3s, rider's /pending must contain this ride
+    _time.sleep(3)
+    r = s.get(f"{API}/rides/pending", headers=H(rider["token"]))
+    assert r.status_code == 200
+    pending = r.json()
+    assert isinstance(pending, list) and len(pending) >= 1
+    ours = [x for x in pending if x["id"] == ride_id]
+    assert ours, f"newly booked ride {ride_id} not in rider's /pending: {[x['id'] for x in pending]}"
+    for entry in pending:
+        assert "otp" not in entry, f"SECURITY: otp leaked in /rides/pending: {entry}"
+
+    # Unrelated rider2 also sees it in pending, still no OTP
+    r = s.get(f"{API}/rides/pending", headers=H(rider2["token"]))
+    assert r.status_code == 200
+    p2 = r.json()
+    ours2 = [x for x in p2 if x["id"] == ride_id]
+    assert ours2, "rider2 should see the searching ride in pending too"
+    for entry in p2:
+        assert "otp" not in entry
+
+    # Rider accepts
+    r = s.post(f"{API}/rides/{ride_id}/accept", headers=H(rider["token"]))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "accepted"
+    assert body.get("rider_id") == rider["user"]["id"]
+
+    # Customer's GET /rides/{id} sees status=accepted and rider_name populated
+    r = s.get(f"{API}/rides/{ride_id}", headers=H(customer["token"]))
+    assert r.status_code == 200
+    cust_view = r.json()
+    assert cust_view["status"] == "accepted"
+    assert cust_view.get("rider_name")
+    assert cust_view.get("otp"), "customer must still see the OTP"
+
+    # Assigned rider's GET /rides/{id} MUST include OTP
+    r = s.get(f"{API}/rides/{ride_id}", headers=H(rider["token"]))
+    assert r.status_code == 200
+    r_view = r.json()
+    assert r_view["status"] == "accepted"
+    assert r_view.get("otp") and len(str(r_view["otp"])) == 4, "assigned rider must see the pickup OTP after accept"
+
+    # Unrelated rider2's GET /rides/{id} MUST NOT include OTP
+    r = s.get(f"{API}/rides/{ride_id}", headers=H(rider2["token"]))
+    assert r.status_code == 200
+    other = r.json()
+    assert "otp" not in other, f"SECURITY: otp leaked to unrelated rider2: {other}"
+
+    # Full regression lifecycle after accept still works
+    r = s.post(f"{API}/rides/{ride_id}/start", headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["status"] == "in_progress"
+    r = s.post(f"{API}/rides/{ride_id}/complete", headers=H(rider["token"]))
+    assert r.status_code == 200 and r.json()["status"] == "completed"
+
+    # Wallet auto-credit for rider
+    r = s.get(f"{API}/wallet", headers=H(rider["token"]))
+    assert r.status_code == 200
+    j = r.json()
+    assert j["wallet"]["balance"] > 0, "rider wallet should be auto-credited after ride complete"
+    assert any(t["type"] == "ride_earning" or t["amount"] > 0 for t in j["transactions"])
+
+    # /rides/history contains this ride for the customer
+    r = s.get(f"{API}/rides/history", headers=H(customer["token"]))
+    assert r.status_code == 200
+    assert any(x["id"] == ride_id for x in r.json())
+
+    # Rate the ride
+    r = s.post(f"{API}/rides/{ride_id}/rate",
+               json={"stars": 5, "comment": "TEST_great"},
+               headers=H(customer["token"]))
+    assert r.status_code == 200
