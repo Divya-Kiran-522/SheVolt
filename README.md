@@ -72,6 +72,8 @@ This repository contains the HerRide backend API and Expo frontend app.
 
 ## Notes
 
+- Google Maps: set `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` (see `frontend/env.example`). `frontend/app.config.js` injects it into AndroidManifest / iOS AppDelegate on prebuild. Live GPS uses `expo-location` (`useDeviceLocation`).
+
 - The frontend uses `EXPO_PUBLIC_BACKEND_URL` to call the backend API.
 - The backend includes a local dev bypass for face verification when `EMERGENT_LLM_KEY` is not set and `ALLOW_FAKE_FACE_VERIFICATION=true`.
 - Use OTP code `123456` in dev mode when Twilio is not configured.

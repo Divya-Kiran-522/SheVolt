@@ -1,10 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/RealMap';
+import RealMap from '@/src/components/RealMap';
 import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { showToast } from '@/src/components/Toast';
@@ -24,7 +24,7 @@ export default function Book() {
   const router = useRouter();
   const { schedule, plat, plng, plabel } = useLocalSearchParams<{ schedule?: string; plat?: string; plng?: string; plabel?: string }>();
   const passed = plat && plng ? { lat: parseFloat(plat), lng: parseFloat(plng), label: plabel || 'Current Location' } : null;
-  const { coords, loading: locLoading } = useDeviceLocation(!passed);
+  const { coords, loading: locLoading } = useDeviceLocation({ auto: !passed, watch: !passed });
   const pickup = useMemo(() => passed || coords || { lat: 28.6139, lng: 77.209, label: 'Current Location' }, [passed, coords]);
   const [step, setStep] = useState<Step>('destination');
   const [query, setQuery] = useState('');
@@ -61,15 +61,13 @@ export default function Book() {
   return (
     <View style={styles.container} testID="book-screen">
       <View style={styles.mapWrap}>
-        <MockMap
+        <RealMap
           pickup={pickup}
           drop={drop || undefined}
           currentLocation={pickup}
-          pins={[
-            { top: '30%', left: '35%', color: colors.success, icon: 'radio-button-on' },
-            ...(drop ? [{ top: '60%' as any, left: '60%' as any, color: colors.brandPrimary, icon: 'location' as const }] : []),
-          ]}
           showRoute={!!drop}
+          followUser={!drop && !passed}
+          showMyLocationButton
         />
       </View>
       <SafeAreaView style={styles.headerAbs} edges={['top']} pointerEvents="box-none">

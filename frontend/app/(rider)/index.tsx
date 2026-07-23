@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors, spacing, radius } from '@/src/theme';
-import MockMap from '@/src/components/RealMap';
+import RealMap from '@/src/components/RealMap';
 import Button from '@/src/components/Button';
 import { api } from '@/src/api/client';
 import { useAuth } from '@/src/context/AuthContext';
@@ -24,10 +24,11 @@ export default function RiderHome() {
   return (
     <View style={styles.container} testID="rider-home">
       <View style={styles.mapWrap}>
-        <MockMap
+        <RealMap
           variant={online ? 'light' : 'dark'}
           currentLocation={coords || undefined}
-          pins={online ? [{ top: '40%', left: '30%', icon: 'person' }, { top: '55%', left: '65%', icon: 'person' }] : []}
+          followUser={online}
+          showMyLocationButton
         />
       </View>
 
