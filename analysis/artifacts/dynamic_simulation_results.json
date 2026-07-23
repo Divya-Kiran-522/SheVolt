@@ -1,0 +1,309 @@
+{
+  "title": "HerRide Android Dynamic Simulation Results",
+  "target": "http://127.0.0.1:8000",
+  "platform_simulation": {
+    "client": "Expo React Native Android (API-level simulation)",
+    "user_agent": "okhttp/4.12.0 Expo/54.0.0 Android/14 HerRide/1.0.0",
+    "note": "Full AVD/emulator execution requires Android SDK + KVM; this harness simulates the Android app's HTTP client behavior and lifecycle against a live backend."
+  },
+  "started_at": "2026-07-23T05:07:25.567411+00:00",
+  "finished_at": "2026-07-23T05:07:25.938696+00:00",
+  "elapsed_sec": 0.37,
+  "steps": [
+    {
+      "name": "android_env.backend_reachable",
+      "ok": true,
+      "detail": "/docs -> 200",
+      "status_code": 200,
+      "elapsed_ms": 2
+    },
+    {
+      "name": "auth.send_otp_returns_dev_otp",
+      "ok": true,
+      "detail": {
+        "success": true,
+        "message": "OTP sent",
+        "mode": "mock",
+        "dev_otp": "123456"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "auth.verify_mock_otp",
+      "ok": true,
+      "detail": {
+        "exists": false,
+        "phone_verified": true
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "auth.register_customer_android",
+      "ok": true,
+      "detail": {
+        "user_id": "51d68bad-eaa0-4067-a924-98137bac5a3b",
+        "status": 200,
+        "detail": "ok"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "auth.register_rider_mock_kyc",
+      "ok": true,
+      "detail": {
+        "user_id": "200204fe-29cc-48fb-a8db-cb066f934ead",
+        "verifications": {
+          "gov_id": {
+            "verified": true,
+            "provider": "mock"
+          },
+          "license": {
+            "verified": true,
+            "provider": "mock"
+          },
+          "bike_docs": {
+            "verified": true,
+            "provider": "mock"
+          },
+          "police": {
+            "verified": true,
+            "provider": "mock"
+          }
+        }
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.wallet_topup_unrestricted",
+      "ok": true,
+      "detail": {
+        "before": 200.0,
+        "after": 100199.0,
+        "delta": 99999.0
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.default_admin_password",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "has_token": true
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "admin.stats_with_default_creds",
+      "ok": true,
+      "detail": {
+        "customers": 1,
+        "riders": 1,
+        "verified_riders": 1,
+        "online_riders": 0,
+        "total_rides": 0,
+        "completed_rides": 0,
+        "active_rides": 0,
+        "active_sos": 0,
+        "revenue": 0.0
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.jwt_default_secret_accepted",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "detail": null,
+        "forged_token_prefix": "eyJhbGciOiJIUzI1NiIsInR5"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.mock_otp_account_takeover",
+      "ok": true,
+      "detail": {
+        "exists": true,
+        "got_token": true
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "rides.estimate",
+      "ok": true,
+      "detail": {
+        "moto": {
+          "distance_km": 5.18,
+          "duration_min": 12.4,
+          "fare": 85.14,
+          "currency": "INR",
+          "ride_type": "moto"
+        },
+        "moto_plus": {
+          "distance_km": 5.18,
+          "duration_min": 12.4,
+          "fare": 114.94,
+          "currency": "INR",
+          "ride_type": "moto_plus"
+        }
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "rides.book",
+      "ok": true,
+      "detail": {
+        "ride_id": "1205b306-4008-4588-974b-835a4c558c92",
+        "otp": "6779",
+        "fare": 85.14
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.pending_rides_leak_otp",
+      "ok": true,
+      "detail": {
+        "count": 1,
+        "otp_visible_to_all_riders": true
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "rides.accept",
+      "ok": true,
+      "detail": {
+        "id": "1205b306-4008-4588-974b-835a4c558c92",
+        "customer_id": "51d68bad-eaa0-4067-a924-98137bac5a3b",
+        "customer_name": "Sim Priya",
+        "rider_id": "200204fe-29cc-48fb-a8db-cb066f934ead",
+        "pickup": {
+          "lat": 12.9716,
+          "lng": 77.5946,
+          "label": null
+        },
+        "drop": {
+          "lat": 12.9352,
+          "lng": 77.6245,
+          "label": null
+        },
+        "ride_type": "moto",
+        "distance_km": 5.18,
+        "duration_min": 12.4,
+        "fare": 85.14,
+        "currency": "INR",
+        "status": "accepted",
+        "scheduled_at": null,
+        "otp": "6779",
+        "created_at": "2026-07-23T05:07:25.881896+00:00",
+        "accepted_at": "2026-07-23T05:07:25.894160+00:00",
+        "started_at": null,
+        "completed_at": null,
+        "cancelled_at": null,
+        "cancel_reason": null,
+        "rating": null,
+        "rider_name": "Sim Anjali",
+        "rider_photo": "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"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.start_without_trip_otp",
+      "ok": true,
+      "detail": {
+        "status": "in_progress",
+        "trip_otp_was": "6779"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.ride_idor_any_auth_user",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "otp_leaked": "6779",
+        "customer_name": "Sim Priya"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.complete_not_idempotent",
+      "ok": true,
+      "detail": {
+        "rider_bal_before": 0.0,
+        "after_first": 68.11200000000001,
+        "after_second": 136.22400000000002,
+        "double_credit": true
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "sos.create",
+      "ok": true,
+      "detail": {
+        "id": "f1cf9e18-8ba4-4b83-ab50-cf1729338a95",
+        "user_id": "51d68bad-eaa0-4067-a924-98137bac5a3b",
+        "user_name": "Sim Priya",
+        "role": "customer",
+        "ride_id": "1205b306-4008-4588-974b-835a4c558c92",
+        "location": {
+          "lat": 12.97,
+          "lng": 77.59,
+          "label": null
+        },
+        "message": "Android sim SOS",
+        "status": "active",
+        "created_at": "2026-07-23T05:07:25.929748+00:00"
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.face_verify_unauthenticated",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "verified": true,
+          "gender": "female",
+          "liveness_score": 1.0,
+          "confidence": 1.0,
+          "provider": "mock",
+          "reason": "Dev bypass enabled because EMERGENT_LLM_KEY is not set."
+        }
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    },
+    {
+      "name": "vuln.cors_wildcard",
+      "ok": true,
+      "detail": {
+        "allow_origin": "https://evil.example",
+        "allow_credentials": "true",
+        "status": 200
+      },
+      "status_code": 200,
+      "elapsed_ms": null
+    }
+  ],
+  "summary": {
+    "total": 20,
+    "passed": 20,
+    "failed": 0
+  }
+}

@@ -1,0 +1,72 @@
+
+/workspace/frontend/app/(auth)/face-verify.tsx
+  36:10  warning  'loading' is assigned a value but never used                                                                            @typescript-eslint/no-unused-vars
+  61:6   warning  React Hook useEffect has missing dependencies: 'pulse' and 'scanY'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/app/(auth)/phone.tsx
+   6:35  warning  'font' is defined but never used                                 @typescript-eslint/no-unused-vars
+  44:43  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  58:72  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/workspace/frontend/app/(auth)/register.tsx
+  54:23   error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  54:125  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/workspace/frontend/app/(auth)/welcome.tsx
+   6:35  warning  'font' is defined but never used                                 @typescript-eslint/no-unused-vars
+   7:8   warning  'Button' is defined but never used                               @typescript-eslint/no-unused-vars
+  39:47  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+  51:47  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/workspace/frontend/app/(customer)/index.tsx
+  1:30  warning  'useEffect' is defined but never used  @typescript-eslint/no-unused-vars
+
+/workspace/frontend/app/(rider)/earnings.tsx
+  26:47  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+/workspace/frontend/app/(rider)/index.tsx
+    2:52  warning  'FlatList' is defined but never used                                                                                                       @typescript-eslint/no-unused-vars
+    2:62  warning  'RefreshControl' is defined but never used                                                                                                 @typescript-eslint/no-unused-vars
+   21:10  warning  'refreshing' is assigned a value but never used                                                                                            @typescript-eslint/no-unused-vars
+   21:22  warning  'setRefreshing' is assigned a value but never used                                                                                         @typescript-eslint/no-unused-vars
+   31:56  warning  React Hook useCallback has a missing dependency: 'loadPending'. Either include it or remove the dependency array                           react-hooks/exhaustive-deps
+   37:6   warning  React Hook useEffect has a missing dependency: 'loadPending'. Either include it or remove the dependency array                             react-hooks/exhaustive-deps
+   45:6   warning  React Hook useEffect has missing dependencies: 'active', 'current', and 'showRequest'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+  127:51  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`                                                                            react/no-unescaped-entities
+  144:50  error    `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`                                                                            react/no-unescaped-entities
+
+/workspace/frontend/app/_layout.tsx
+  45:6  warning  React Hook useEffect has a missing dependency: 'router'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/app/admin.tsx
+  29:6   warning  React Hook useEffect has a missing dependency: 'router'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+  49:43  warning  React Hook useEffect has a missing dependency: 'load'. Either include it or remove the dependency array    react-hooks/exhaustive-deps
+
+/workspace/frontend/app/book.tsx
+   1:17  warning  'useEffect' is defined but never used                                                                                                                                                 @typescript-eslint/no-unused-vars
+  26:9   warning  The 'passed' conditional could make the dependencies of useMemo Hook (at line 28) change on every render. To fix this, wrap the initialization of 'passed' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+/workspace/frontend/app/ride/[id].tsx
+  16:16  warning  'simulateProgress' is defined but never used                                                                                        @typescript-eslint/no-unused-vars
+  35:49  warning  React Hook useCallback has a missing dependency: 'load'. Either include it or remove the dependency array                           react-hooks/exhaustive-deps
+  41:6   warning  React Hook useEffect has a missing dependency: 'load'. Either include it or remove the dependency array                             react-hooks/exhaustive-deps
+  48:6   warning  React Hook useEffect has missing dependencies: 'ride?.rating' and 'user?.role'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/src/components/MockMap.tsx
+   2:52  warning  '/workspace/frontend/node_modules/react-native/index.js' imported multiple times                          import/no-duplicates
+   3:33  warning  '/workspace/frontend/node_modules/react-native/index.js' imported multiple times                          import/no-duplicates
+   5:18  warning  'radius' is defined but never used                                                                        @typescript-eslint/no-unused-vars
+  21:6   warning  React Hook useEffect has a missing dependency: 'pulse'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/src/components/RealMap.tsx
+  33:6  warning  React Hook useEffect has a missing dependency: 'focus'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/src/components/Toast.tsx
+  23:6  warning  React Hook useEffect has a missing dependency: 'opacity'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+/workspace/frontend/src/context/AuthContext.tsx
+  42:14  warning  'e' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 38 problems (9 errors, 29 warnings)
+  0 errors and 1 warning potentially fixable with the `--fix` option.
+

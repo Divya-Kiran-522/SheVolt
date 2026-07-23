@@ -86,3 +86,7 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# Local analysis / sim runtime
+.venv/
+backend/.env

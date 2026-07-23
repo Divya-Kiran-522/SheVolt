@@ -1,0 +1,1 @@
+Hermes Android bundle export succeeded (4.44 MB, 1514 modules). Binary omitted from git; see expo_export_android.txt.
